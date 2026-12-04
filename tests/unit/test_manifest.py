@@ -5,12 +5,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "scripts"
-    / "audit"
-    / "build_manifest.py"
-)
+SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "audit" / "build_manifest.py"
 
 SPEC = importlib.util.spec_from_file_location("build_manifest", SCRIPT_PATH)
 assert SPEC is not None
@@ -50,9 +45,7 @@ def test_manifest_records_expected_files(tmp_path):
     assert summary["missing_file_count"] == 0
     assert summary["total_file_size_bytes"] == 12
 
-    with (output_dir / "file_manifest.csv").open(
-        encoding="utf-8-sig", newline=""
-    ) as file:
+    with (output_dir / "file_manifest.csv").open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file))
 
     assert len(rows) == 3
@@ -87,9 +80,7 @@ def test_manifest_records_unexpected_entries(tmp_path):
     assert summary["unexpected_file_count"] == 1
     assert summary["unexpected_directory_count"] == 1
 
-    with (output_dir / "manifest_exceptions.csv").open(
-        encoding="utf-8-sig", newline=""
-    ) as file:
+    with (output_dir / "manifest_exceptions.csv").open(encoding="utf-8-sig", newline="") as file:
         types = {row["entry_type"] for row in csv.DictReader(file)}
 
     assert "UNEXPECTED_FILE" in types
@@ -110,9 +101,7 @@ def test_manifest_does_not_follow_symlinks(tmp_path):
 
     assert summary["symlink_entry_count"] == 1
 
-    with (output_dir / "manifest_exceptions.csv").open(
-        encoding="utf-8-sig", newline=""
-    ) as file:
+    with (output_dir / "manifest_exceptions.csv").open(encoding="utf-8-sig", newline="") as file:
         types = {row["entry_type"] for row in csv.DictReader(file)}
 
     assert "SYMLINK" in types
@@ -125,6 +114,11 @@ def test_output_inside_data_root_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="inside the data root"):
         validate_paths(data_root, output_dir)
+
+    with pytest.raises(ValueError, match="inside the data root"):
+        scan_data_root(data_root, output_dir)
+
+    assert not output_dir.exists()
 
 
 def test_data_root_symlink_is_rejected(tmp_path):
@@ -154,7 +148,8 @@ def test_manifest_records_unexpected_root_file(tmp_path):
 
     summary = scan_data_root(data_root, tmp_path / "reports")
 
-    assert summary["unexpected_file_count"] == 1
+    assert summary["unexpected_root_entry_count"] == 1
+    assert summary["unexpected_file_count"] == 0
 
     with (tmp_path / "reports" / "manifest_exceptions.csv").open(
         encoding="utf-8-sig", newline=""
@@ -162,8 +157,7 @@ def test_manifest_records_unexpected_root_file(tmp_path):
         exceptions = list(csv.DictReader(file))
 
     assert any(
-        row["entry_type"] == "UNEXPECTED_ROOT_ENTRY"
-        and row["entry_name"] == "unexpected.txt"
+        row["entry_type"] == "UNEXPECTED_ROOT_ENTRY" and row["entry_name"] == "unexpected.txt"
         for row in exceptions
     )
 
@@ -186,7 +180,159 @@ def test_manifest_records_special_file(tmp_path):
         exceptions = list(csv.DictReader(file))
 
     assert any(
-        row["entry_type"] == "SPECIAL_FILE"
-        and row["entry_name"] == "unexpected_fifo"
+        row["entry_type"] == "SPECIAL_FILE" and row["entry_name"] == "unexpected_fifo"
         for row in exceptions
     )
+
+
+def test_manifest_existing_output_is_not_overwritten_by_default(tmp_path):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+
+    output_dir = tmp_path / "reports"
+    output_dir.mkdir()
+
+    manifest_path = output_dir / "file_manifest.csv"
+    original_content = "original content"
+    manifest_path.write_text(original_content, encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match="already exist"):
+        scan_data_root(data_root, output_dir)
+
+    assert manifest_path.read_text(encoding="utf-8") == original_content
+
+
+def test_manifest_overwrite_replaces_existing_regular_files(tmp_path):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+
+    output_dir = tmp_path / "reports"
+    output_dir.mkdir()
+
+    manifest_path = output_dir / "file_manifest.csv"
+    manifest_path.write_text("old content", encoding="utf-8")
+
+    scan_data_root(data_root, output_dir, overwrite=True)
+
+    content = manifest_path.read_text(encoding="utf-8-sig")
+    assert "trade_date" in content
+    assert "old content" not in content
+
+
+def test_manifest_overwrite_rejects_output_symlink(tmp_path):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+
+    output_dir = tmp_path / "reports"
+    output_dir.mkdir()
+
+    target_file = tmp_path / "protected.txt"
+    original_content = "do not modify"
+    target_file.write_text(original_content, encoding="utf-8")
+
+    manifest_path = output_dir / "file_manifest.csv"
+    manifest_path.symlink_to(target_file)
+
+    with pytest.raises((FileExistsError, ValueError), match="symlink|symbolic"):
+        scan_data_root(data_root, output_dir, overwrite=True)
+
+    assert target_file.read_text(encoding="utf-8") == original_content
+
+
+def test_manifest_cleans_temporary_files_when_scan_fails(tmp_path, monkeypatch):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+
+    output_dir = tmp_path / "reports"
+
+    def raise_scan_error(*args, **kwargs):
+        raise OSError("Simulated directory scan failure")
+
+    monkeypatch.setattr(MANIFEST_MODULE.os, "scandir", raise_scan_error)
+
+    with pytest.raises(OSError, match="Simulated directory scan failure"):
+        scan_data_root(data_root, output_dir)
+
+    expected_outputs = [
+        "file_manifest.csv",
+        "manifest_exceptions.csv",
+        "manifest_summary.json",
+        "file_manifest.csv.tmp",
+        "manifest_exceptions.csv.tmp",
+        "manifest_summary.json.tmp",
+    ]
+
+    for filename in expected_outputs:
+        assert not (output_dir / filename).exists(), filename
+
+
+def test_manifest_publishes_outputs_without_temporary_files(tmp_path):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+    create_security(data_root)
+
+    output_dir = tmp_path / "reports"
+
+    summary = scan_data_root(data_root, output_dir)
+
+    expected_outputs = [
+        "file_manifest.csv",
+        "manifest_exceptions.csv",
+        "manifest_summary.json",
+    ]
+
+    temporary_outputs = [
+        "file_manifest.csv.tmp",
+        "manifest_exceptions.csv.tmp",
+        "manifest_summary.json.tmp",
+    ]
+
+    for filename in expected_outputs:
+        output_path = output_dir / filename
+        assert output_path.is_file(), filename
+        assert output_path.stat().st_size > 0, filename
+
+    for filename in temporary_outputs:
+        assert not (output_dir / filename).exists(), filename
+
+    assert summary["security_directory_count"] == 1
+
+
+def test_manifest_entries_are_sorted_by_name(tmp_path):
+    data_root = tmp_path / "20261030"
+    data_root.mkdir()
+
+    # 故意按逆序创建证券目录
+    for code in ["000003.SZ", "000001.SZ", "000002.SZ"]:
+        security_dir = create_security(data_root, code)
+
+        # 故意按逆序创建异常文件
+        for filename in ["z_extra.txt", "a_extra.txt"]:
+            (security_dir / filename).write_text("extra", encoding="utf-8")
+
+    output_dir = tmp_path / "reports"
+    scan_data_root(data_root, output_dir)
+
+    with (output_dir / "file_manifest.csv").open(encoding="utf-8-sig", newline="") as file:
+        manifest_rows = list(csv.DictReader(file))
+
+    manifest_codes = [row["security_code"] for row in manifest_rows]
+
+    expected_codes = [
+        code for code in ["000001.SZ", "000002.SZ", "000003.SZ"] for _ in EXPECTED_FILES
+    ]
+
+    assert manifest_codes == expected_codes
+
+    with (output_dir / "manifest_exceptions.csv").open(encoding="utf-8-sig", newline="") as file:
+        exception_rows = list(csv.DictReader(file))
+
+    exception_entries = [(row["security_code"], row["entry_name"]) for row in exception_rows]
+
+    expected_exceptions = [
+        (code, filename)
+        for code in ["000001.SZ", "000002.SZ", "000003.SZ"]
+        for filename in ["a_extra.txt", "z_extra.txt"]
+    ]
+
+    assert exception_entries == expected_exceptions
