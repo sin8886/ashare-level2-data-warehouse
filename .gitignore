@@ -50,3 +50,9 @@ Thumbs.db
 
 # Python package build metadata
 *.egg-info/
+
+# Local full-market Level-2 audit results
+reports/audit/s_order/
+
+# Local generated Level-2 manifests
+reports/manifest/
