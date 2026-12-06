@@ -1,0 +1,36 @@
+# Runtime configuration
+# Day 5 benchmark-based initial defaults.
+
+version: "1.0"
+
+input:
+  encoding: "gb18030"
+  parser: "python_csv"
+  streaming: true
+  raw_data_read_only: true
+
+processing:
+  batch_size_rows: 50000
+  workers: 1
+  polars:
+    schema_mode: "all_string"
+    infer_schema: false
+
+output:
+  format: "parquet"
+  compression: "zstd"
+  row_group_size: 50000
+
+resource:
+  memory_limit_mib: null
+  note: "No hard memory limit established yet; monitor process RSS."
+
+benchmark_basis:
+  sequential_elapsed_seconds: 15.971
+  sequential_throughput_rows_per_second: 195218
+  sequential_peak_rss_mib: 260.45
+  parallel_2_workers_50k_elapsed_seconds: 15.896
+  parallel_2_workers_50k_throughput_rows_per_second: 196135
+  parallel_2_workers_50k_peak_combined_rss_mib: 618.99
+  selected_batch_size_reason: "50k provides similar throughput with lower memory use than 100k."
+  selected_workers_reason: "Two workers showed no meaningful speedup in the tested workload."
