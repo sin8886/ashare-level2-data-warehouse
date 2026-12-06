@@ -1,0 +1,501 @@
+version: '1.0'
+trade_date: '20261030'
+source:
+  encoding: gb18030
+  raw_data_read_only: true
+  trailing_empty_column:
+    observed: true
+    verified_scope: 9 securities, 27 CSV files
+    handling: preserve_in_ods
+datasets:
+  market_snapshot:
+    source_file: 行情.csv
+    expected_column_count: 67
+    semantic_status: PARTIALLY_VERIFIED
+    fields:
+    - source: 万得代码
+      target: wind_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 0
+    - source: 交易所代码
+      target: exchange_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 1
+    - source: 自然日
+      target: trade_date
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 2
+    - source: 时间
+      target: event_time_raw
+      type: STRING
+      status: FORMAT_PARTIALLY_VERIFIED
+      source_index: 3
+    - source: 成交价
+      target: last_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 4
+    - source: 成交量
+      target: trade_volume_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 5
+    - source: 成交额
+      target: trade_amount_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 6
+    - source: 成交笔数
+      target: trade_count_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 7
+    - source: IOPV
+      target: iopv_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 8
+    - source: 成交标志
+      target: trade_flag
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 9
+    - source: BS标志
+      target: bs_flag
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 10
+    - source: 当日累计成交量
+      target: cumulative_volume_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 11
+    - source: 当日成交额
+      target: cumulative_amount_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 12
+    - source: 最高价
+      target: high_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 13
+    - source: 最低价
+      target: low_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 14
+    - source: 开盘价
+      target: open_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 15
+    - source: 前收盘
+      target: prev_close_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 16
+    - source: 申卖价1
+      target: ask_price_1_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 17
+    - source: 申卖价2
+      target: ask_price_2_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 18
+    - source: 申卖价3
+      target: ask_price_3_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 19
+    - source: 申卖价4
+      target: ask_price_4_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 20
+    - source: 申卖价5
+      target: ask_price_5_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 21
+    - source: 申卖价6
+      target: ask_price_6_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 22
+    - source: 申卖价7
+      target: ask_price_7_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 23
+    - source: 申卖价8
+      target: ask_price_8_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 24
+    - source: 申卖价9
+      target: ask_price_9_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 25
+    - source: 申卖价10
+      target: ask_price_10_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 26
+    - source: 申卖量1
+      target: ask_volume_1_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 27
+    - source: 申卖量2
+      target: ask_volume_2_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 28
+    - source: 申卖量3
+      target: ask_volume_3_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 29
+    - source: 申卖量4
+      target: ask_volume_4_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 30
+    - source: 申卖量5
+      target: ask_volume_5_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 31
+    - source: 申卖量6
+      target: ask_volume_6_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 32
+    - source: 申卖量7
+      target: ask_volume_7_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 33
+    - source: 申卖量8
+      target: ask_volume_8_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 34
+    - source: 申卖量9
+      target: ask_volume_9_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 35
+    - source: 申卖量10
+      target: ask_volume_10_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 36
+    - source: 申买价1
+      target: bid_price_1_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 37
+    - source: 申买价2
+      target: bid_price_2_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 38
+    - source: 申买价3
+      target: bid_price_3_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 39
+    - source: 申买价4
+      target: bid_price_4_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 40
+    - source: 申买价5
+      target: bid_price_5_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 41
+    - source: 申买价6
+      target: bid_price_6_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 42
+    - source: 申买价7
+      target: bid_price_7_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 43
+    - source: 申买价8
+      target: bid_price_8_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 44
+    - source: 申买价9
+      target: bid_price_9_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 45
+    - source: 申买价10
+      target: bid_price_10_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 46
+    - source: 申买量1
+      target: bid_volume_1_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 47
+    - source: 申买量2
+      target: bid_volume_2_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 48
+    - source: 申买量3
+      target: bid_volume_3_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 49
+    - source: 申买量4
+      target: bid_volume_4_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 50
+    - source: 申买量5
+      target: bid_volume_5_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 51
+    - source: 申买量6
+      target: bid_volume_6_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 52
+    - source: 申买量7
+      target: bid_volume_7_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 53
+    - source: 申买量8
+      target: bid_volume_8_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 54
+    - source: 申买量9
+      target: bid_volume_9_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 55
+    - source: 申买量10
+      target: bid_volume_10_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 56
+    - source: 加权平均叫卖价
+      target: weighted_ask_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 57
+    - source: 加权平均叫买价
+      target: weighted_bid_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 58
+    - source: 叫卖总量
+      target: total_ask_volume_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 59
+    - source: 叫买总量
+      target: total_bid_volume_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 60
+    - source: 不加权指数
+      target: unweighted_index_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 61
+    - source: 品种总数
+      target: instrument_count_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 62
+    - source: 上涨品种数
+      target: rising_instrument_count_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 63
+    - source: 下跌品种数
+      target: falling_instrument_count_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 64
+    - source: 持平品种数
+      target: unchanged_instrument_count_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 65
+    - source: ''
+      target: trailing_empty_field
+      type: STRING
+      status: STRUCTURAL_EMPTY_FIELD
+      source_index: 66
+  tick_trade:
+    source_file: 逐笔成交.csv
+    expected_column_count: 13
+    semantic_status: PARTIALLY_VERIFIED
+    fields:
+    - source: 万得代码
+      target: wind_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 0
+    - source: 交易所代码
+      target: exchange_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 1
+    - source: 自然日
+      target: trade_date
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 2
+    - source: 时间
+      target: event_time_raw
+      type: STRING
+      status: FORMAT_PARTIALLY_VERIFIED
+      source_index: 3
+    - source: 成交编号
+      target: trade_id
+      type: STRING
+      status: IDENTIFIER
+      source_index: 4
+    - source: 成交代码
+      target: trade_code
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 5
+    - source: 委托代码
+      target: order_code
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 6
+    - source: BS标志
+      target: bs_flag
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 7
+    - source: 成交价格
+      target: trade_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 8
+    - source: 成交数量
+      target: trade_quantity_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 9
+    - source: 叫卖序号
+      target: ask_order_ref
+      type: STRING
+      status: ASSOCIATION_PARTIALLY_VERIFIED
+      source_index: 10
+    - source: 叫买序号
+      target: bid_order_ref
+      type: STRING
+      status: ASSOCIATION_PARTIALLY_VERIFIED
+      source_index: 11
+    - source: ''
+      target: trailing_empty_field
+      type: STRING
+      status: STRUCTURAL_EMPTY_FIELD
+      source_index: 12
+  tick_order:
+    source_file: 逐笔委托.csv
+    expected_column_count: 11
+    semantic_status: PARTIALLY_VERIFIED
+    fields:
+    - source: 万得代码
+      target: wind_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 0
+    - source: 交易所代码
+      target: exchange_code
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 1
+    - source: 自然日
+      target: trade_date
+      type: STRING
+      status: STRUCTURE_VERIFIED
+      source_index: 2
+    - source: 时间
+      target: event_time_raw
+      type: STRING
+      status: FORMAT_PARTIALLY_VERIFIED
+      source_index: 3
+    - source: 委托编号
+      target: order_id
+      type: STRING
+      status: IDENTIFIER
+      source_index: 4
+    - source: 交易所委托号
+      target: exchange_order_id
+      type: STRING
+      status: ASSOCIATION_CANDIDATE
+      source_index: 5
+    - source: 委托类型
+      target: order_type
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 6
+    - source: 委托代码
+      target: order_code
+      type: STRING
+      status: UNCONFIRMED
+      source_index: 7
+    - source: 委托价格
+      target: order_price_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 8
+    - source: 委托数量
+      target: order_quantity_raw
+      type: DECIMAL
+      status: UNIT_UNCONFIRMED
+      source_index: 9
+    - source: ''
+      target: trailing_empty_field
+      type: STRING
+      status: STRUCTURAL_EMPTY_FIELD
+      source_index: 10
+global_constraints:
+  price_unit: UNCONFIRMED
+  amount_unit: UNCONFIRMED
+  volume_unit: UNCONFIRMED
+  enum_semantics: UNCONFIRMED
+  timestamp_format:
+    observed_formats:
+    - 8
+    - 9
+    normalization_candidate: left_pad_8_digit_to_9
+    other_lengths: QUARANTINE_CANDIDATE
+    verified_scope: 9 securities, 27 CSV files
+association:
+  candidate_reference_field: 交易所委托号
+  one_to_many_trade_references: true
+  unmatched_reference:
+    preserve_trade_record: true
+    status: UNMATCHED_REFERENCE
+  duplicate_order_reference:
+    status: AMBIGUOUS_REFERENCE
+    auto_select: false
