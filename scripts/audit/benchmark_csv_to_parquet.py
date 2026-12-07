@@ -7,7 +7,6 @@ from pathlib import Path
 import polars as pl
 import pyarrow.parquet as pq
 
-
 DEFAULT_INPUT = Path(
     "/mnt/d/WeGame/202610/20261030/20261030/"
     "111012.SH/逐笔委托.csv"
