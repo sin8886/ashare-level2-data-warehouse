@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from ashare_warehouse.audit.s_order_manifest import load_order_manifest
+
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "audit" / "build_manifest.py"
 
 SPEC = importlib.util.spec_from_file_location("build_manifest", SCRIPT_PATH)
@@ -58,12 +60,33 @@ def test_manifest_records_missing_file(tmp_path):
     data_root.mkdir()
 
     security_dir = create_security(data_root)
-    (security_dir / "逐笔成交.csv").unlink()
+    (security_dir / "逐笔委托.csv").unlink()
 
     summary = scan_data_root(data_root, output_dir)
 
     assert summary["present_file_count"] == 2
     assert summary["missing_file_count"] == 1
+
+    with (output_dir / "file_manifest.csv").open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+
+    missing_row = next(row for row in rows if row["file_type"] == "逐笔委托")
+
+    assert missing_row["relative_path"] == "000001.SZ/逐笔委托.csv"
+    assert missing_row["file_size_bytes"] == "0"
+    assert missing_row["file_exists"] == "False"
+
+    entries = load_order_manifest(
+        manifest_path=output_dir / "file_manifest.csv",
+        data_root=data_root,
+        trade_date="20261030",
+    )
+
+    assert len(entries) == 1
+    assert entries[0].security_code == "000001.SZ"
+    assert entries[0].relative_path == "000001.SZ/逐笔委托.csv"
+    assert entries[0].file_size_bytes == 0
+    assert entries[0].file_exists is False
 
 
 def test_manifest_records_unexpected_entries(tmp_path):

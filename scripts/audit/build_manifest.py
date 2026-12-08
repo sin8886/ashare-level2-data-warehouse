@@ -212,16 +212,16 @@ def scan_data_root(data_root: Path, output_dir: Path, overwrite: bool = False) -
                         expected_files += 1
                         child = discovered_files.get(filename)
 
+                        relative_path = f"{security_code}/{filename}"
+
                         if child is None:
                             missing_files += 1
-                            relative_path = ""
-                            file_size = ""
+                            file_size = 0
                             exists = False
                         else:
                             present_files += 1
                             file_size = child.stat(follow_symlinks=False).st_size
                             total_bytes += file_size
-                            relative_path = f"{security_code}/{filename}"
                             exists = True
 
                         manifest_writer.writerow(
