@@ -24,8 +24,7 @@ def validate_parquet_file(
 
         if metadata.num_rows != expected_rows:
             raise OdsWriterError(
-                f"Parquet row count mismatch: "
-                f"expected {expected_rows}, got {metadata.num_rows}"
+                f"Parquet row count mismatch: expected {expected_rows}, got {metadata.num_rows}"
             )
 
         actual_schema = parquet_file.schema_arrow
@@ -75,14 +74,10 @@ def write_record_batches(
         ) as writer:
             for index, batch in enumerate(batches):
                 if not isinstance(batch, pa.RecordBatch):
-                    raise OdsWriterError(
-                        f"batch {index} must be a PyArrow RecordBatch"
-                    )
+                    raise OdsWriterError(f"batch {index} must be a PyArrow RecordBatch")
 
                 if not batch.schema.equals(schema, check_metadata=True):
-                    raise OdsWriterError(
-                        f"batch {index} schema does not match expected schema"
-                    )
+                    raise OdsWriterError(f"batch {index} schema does not match expected schema")
 
                 if batch.num_rows <= 0:
                     raise OdsWriterError(f"batch {index} must not be empty")

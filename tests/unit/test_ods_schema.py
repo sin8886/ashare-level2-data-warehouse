@@ -33,11 +33,7 @@ def test_load_real_field_mapping():
 def test_all_ods_physical_types_are_strings():
     schema = load_ods_schema(MAPPING_PATH)
 
-    fields = [
-        field
-        for dataset in schema.datasets.values()
-        for field in dataset.fields
-    ]
+    fields = [field for dataset in schema.datasets.values() for field in dataset.fields]
 
     assert len(fields) == 91
     assert all(field.physical_type == "string" for field in fields)
@@ -71,9 +67,7 @@ def test_field_indexes_and_trailing_empty_field(
     dataset = schema.datasets[dataset_name]
 
     assert len(dataset.fields) == expected_count
-    assert [field.source_index for field in dataset.fields] == list(
-        range(expected_count)
-    )
+    assert [field.source_index for field in dataset.fields] == list(range(expected_count))
 
     trailing_field = dataset.fields[-1]
     assert trailing_field.source_name == ""
@@ -160,7 +154,6 @@ def test_missing_mapping_file_is_rejected(tmp_path):
         load_ods_schema(path)
 
 
-
 def test_pyarrow_schema_field_names_and_order():
     schema = load_ods_schema(MAPPING_PATH)
     dataset = schema.datasets["market_snapshot"]
@@ -171,9 +164,7 @@ def test_pyarrow_schema_field_names_and_order():
         trade_date=schema.trade_date,
     )
 
-    assert arrow_schema.names == [
-        field.target_name for field in dataset.fields
-    ]
+    assert arrow_schema.names == [field.target_name for field in dataset.fields]
     assert len(arrow_schema) == dataset.expected_column_count
 
 
@@ -293,7 +284,6 @@ def test_integer_trade_date_is_normalized():
     assert schema.trade_date == "20261030"
 
 
-
 def _make_file_metadata(**overrides):
     values = {
         "source_file_id": "source-001",
@@ -340,9 +330,7 @@ def test_validation_rejects_unknown_dataset():
     schema_without_dataset = replace(
         schema,
         datasets={
-            key: value
-            for key, value in schema.datasets.items()
-            if key != metadata.data_type
+            key: value for key, value in schema.datasets.items() if key != metadata.data_type
         },
     )
 

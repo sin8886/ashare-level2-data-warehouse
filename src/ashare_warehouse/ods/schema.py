@@ -64,7 +64,6 @@ def _require_non_empty_string(value: Any, context: str) -> str:
     return value
 
 
-
 def _validate_trade_date(value: Any) -> str:
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
@@ -75,9 +74,7 @@ def _validate_trade_date(value: Any) -> str:
         raise SchemaError("trade_date must use YYYYMMDD format")
 
     try:
-        date.fromisoformat(
-            f"{trade_date[:4]}-{trade_date[4:6]}-{trade_date[6:]}"
-        )
+        date.fromisoformat(f"{trade_date[:4]}-{trade_date[4:6]}-{trade_date[6:]}")
     except ValueError as exc:
         raise SchemaError("trade_date must be a valid calendar date") from exc
 
@@ -101,28 +98,18 @@ def _parse_field(
     }
     missing_keys = required_keys - field.keys()
     if missing_keys:
-        raise SchemaError(
-            f"{context} is missing required keys: {sorted(missing_keys)}"
-        )
+        raise SchemaError(f"{context} is missing required keys: {sorted(missing_keys)}")
 
     source_name = field["source"]
     if not isinstance(source_name, str):
         raise SchemaError(f"{context}.source must be a string")
 
-    target_name = _require_non_empty_string(
-        field["target"], f"{context}.target"
-    )
-    source_type = _require_non_empty_string(
-        field["type"], f"{context}.type"
-    )
-    semantic_status = _require_non_empty_string(
-        field["status"], f"{context}.status"
-    )
+    target_name = _require_non_empty_string(field["target"], f"{context}.target")
+    source_type = _require_non_empty_string(field["type"], f"{context}.type")
+    semantic_status = _require_non_empty_string(field["status"], f"{context}.status")
 
     if source_type not in _ALLOWED_SOURCE_TYPES:
-        raise SchemaError(
-            f"{context}.type has unsupported value: {source_type}"
-        )
+        raise SchemaError(f"{context}.type has unsupported value: {source_type}")
 
     source_index = field["source_index"]
     if (
@@ -130,9 +117,7 @@ def _parse_field(
         or isinstance(source_index, bool)
         or source_index != expected_index
     ):
-        raise SchemaError(
-            f"{context}.source_index must equal {expected_index}"
-        )
+        raise SchemaError(f"{context}.source_index must equal {expected_index}")
 
     return FieldSchema(
         source_name=source_name,
@@ -155,13 +140,9 @@ def _parse_dataset(name: str, raw_dataset: Any) -> DatasetSchema:
     }
     missing_keys = required_keys - dataset.keys()
     if missing_keys:
-        raise SchemaError(
-            f"datasets.{name} is missing required keys: {sorted(missing_keys)}"
-        )
+        raise SchemaError(f"datasets.{name} is missing required keys: {sorted(missing_keys)}")
 
-    source_file = _require_non_empty_string(
-        dataset["source_file"], f"datasets.{name}.source_file"
-    )
+    source_file = _require_non_empty_string(dataset["source_file"], f"datasets.{name}.source_file")
     semantic_status = _require_non_empty_string(
         dataset["semantic_status"], f"datasets.{name}.semantic_status"
     )
@@ -172,9 +153,7 @@ def _parse_dataset(name: str, raw_dataset: Any) -> DatasetSchema:
         or isinstance(expected_count, bool)
         or expected_count <= 0
     ):
-        raise SchemaError(
-            f"datasets.{name}.expected_column_count must be a positive integer"
-        )
+        raise SchemaError(f"datasets.{name}.expected_column_count must be a positive integer")
 
     raw_fields = dataset["fields"]
     if not isinstance(raw_fields, list):
@@ -182,14 +161,10 @@ def _parse_dataset(name: str, raw_dataset: Any) -> DatasetSchema:
 
     if len(raw_fields) != expected_count:
         raise SchemaError(
-            f"datasets.{name} expected {expected_count} fields, "
-            f"got {len(raw_fields)}"
+            f"datasets.{name} expected {expected_count} fields, got {len(raw_fields)}"
         )
 
-    fields = tuple(
-        _parse_field(field, name, index)
-        for index, field in enumerate(raw_fields)
-    )
+    fields = tuple(_parse_field(field, name, index) for index, field in enumerate(raw_fields))
 
     target_names = [field.target_name for field in fields]
     if len(target_names) != len(set(target_names)):
@@ -201,9 +176,7 @@ def _parse_dataset(name: str, raw_dataset: Any) -> DatasetSchema:
         or trailing_field.source_name != ""
         or trailing_field.semantic_status != "STRUCTURAL_EMPTY_FIELD"
     ):
-        raise SchemaError(
-            f"datasets.{name} must preserve its trailing structural empty field"
-        )
+        raise SchemaError(f"datasets.{name} must preserve its trailing structural empty field")
 
     return DatasetSchema(
         name=name,
@@ -220,12 +193,8 @@ def load_ods_schema(
 ) -> OdsSchema:
     """Load and validate an ODS schema from field_mapping.yaml."""
 
-    if not isinstance(schema_version, str) or not _SCHEMA_VERSION_PATTERN.fullmatch(
-        schema_version
-    ):
-        raise SchemaError(
-            "schema_version must use semantic version format: MAJOR.MINOR.PATCH"
-        )
+    if not isinstance(schema_version, str) or not _SCHEMA_VERSION_PATTERN.fullmatch(schema_version):
+        raise SchemaError("schema_version must use semantic version format: MAJOR.MINOR.PATCH")
 
     path = Path(mapping_path)
     try:
@@ -238,15 +207,12 @@ def load_ods_schema(
 
     trade_date = _validate_trade_date(config.get("trade_date"))
 
-    raw_datasets = _require_mapping(
-        config.get("datasets"), "configuration.datasets"
-    )
+    raw_datasets = _require_mapping(config.get("datasets"), "configuration.datasets")
     if not raw_datasets:
         raise SchemaError("configuration.datasets must not be empty")
 
     datasets = {
-        name: _parse_dataset(name, raw_dataset)
-        for name, raw_dataset in raw_datasets.items()
+        name: _parse_dataset(name, raw_dataset) for name, raw_dataset in raw_datasets.items()
     }
 
     return OdsSchema(
@@ -254,7 +220,6 @@ def load_ods_schema(
         trade_date=trade_date,
         datasets=datasets,
     )
-
 
 
 def to_pyarrow_schema(
@@ -268,12 +233,8 @@ def to_pyarrow_schema(
     if not isinstance(dataset, DatasetSchema):
         raise SchemaError("dataset must be a DatasetSchema instance")
 
-    if not isinstance(schema_version, str) or not _SCHEMA_VERSION_PATTERN.fullmatch(
-        schema_version
-    ):
-        raise SchemaError(
-            "schema_version must use semantic version format: MAJOR.MINOR.PATCH"
-        )
+    if not isinstance(schema_version, str) or not _SCHEMA_VERSION_PATTERN.fullmatch(schema_version):
+        raise SchemaError("schema_version must use semantic version format: MAJOR.MINOR.PATCH")
 
     trade_date = _require_non_empty_string(trade_date, "trade_date")
 
@@ -299,9 +260,7 @@ def to_pyarrow_schema(
         b"ods.trade_date": trade_date.encode("ascii"),
         b"ods.dataset_name": dataset.name.encode("utf-8"),
         b"ods.source_file": dataset.source_file.encode("utf-8"),
-        b"ods.expected_column_count": str(dataset.expected_column_count).encode(
-            "ascii"
-        ),
+        b"ods.expected_column_count": str(dataset.expected_column_count).encode("ascii"),
     }
 
     return pa.schema(arrow_fields, metadata=schema_metadata)

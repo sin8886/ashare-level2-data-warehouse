@@ -55,8 +55,7 @@ def convert_csv_to_parquet(
 
     if source_path.name != dataset.source_file:
         raise OdsConversionError(
-            f"Source filename mismatch: expected {dataset.source_file!r}, "
-            f"got {source_path.name!r}"
+            f"Source filename mismatch: expected {dataset.source_file!r}, got {source_path.name!r}"
         )
 
     security_code = source_path.parent.name
@@ -104,9 +103,7 @@ def convert_csv_to_parquet(
                 raise OdsConversionError("Source CSV is empty or has no header")
 
             if header != expected_header:
-                raise OdsConversionError(
-                    "CSV header does not match the configured ODS schema"
-                )
+                raise OdsConversionError("CSV header does not match the configured ODS schema")
 
             with pq.ParquetWriter(
                 temp_path,
@@ -155,9 +152,7 @@ def convert_csv_to_parquet(
                     or source_stat_before.st_mtime_ns != source_stat_after.st_mtime_ns
                     or source_stat_before.st_ino != source_stat_after.st_ino
                 ):
-                    raise OdsConversionError(
-                        "Source file changed during conversion"
-                    )
+                    raise OdsConversionError("Source file changed during conversion")
 
                 ingestion_timestamp = datetime.now(UTC)
 
@@ -168,9 +163,7 @@ def convert_csv_to_parquet(
                         ods_schema.version,
                     )
                 )
-                source_file_id = hashlib.sha256(
-                    source_identity.encode("utf-8")
-                ).hexdigest()
+                source_file_id = hashlib.sha256(source_identity.encode("utf-8")).hexdigest()
 
                 lineage_metadata = {
                     "ods.source_file_id": source_file_id,
@@ -201,9 +194,7 @@ def convert_csv_to_parquet(
             actual_value = parquet_metadata.get(key.encode("utf-8"))
 
             if actual_value != value.encode("utf-8"):
-                raise OdsConversionError(
-                    f"Parquet lineage metadata validation failed: {key}"
-                )
+                raise OdsConversionError(f"Parquet lineage metadata validation failed: {key}")
 
         file_metadata = FileMetadata(
             source_file_id=source_file_id,
@@ -231,9 +222,7 @@ def convert_csv_to_parquet(
                 f"Output already exists; refusing to overwrite: {output_path}"
             ) from exc
         except OSError as exc:
-            raise OdsConversionError(
-                f"Atomic publication failed: {exc}"
-            ) from exc
+            raise OdsConversionError(f"Atomic publication failed: {exc}") from exc
 
         published = True
         return file_metadata
@@ -241,18 +230,12 @@ def convert_csv_to_parquet(
     except OdsConversionError:
         raise
     except (csv.Error, UnicodeDecodeError, OSError, ValueError) as exc:
-        raise OdsConversionError(
-            f"Conversion failed for {source_path}: {exc}"
-        ) from exc
+        raise OdsConversionError(f"Conversion failed for {source_path}: {exc}") from exc
     except Exception as exc:
-        raise OdsConversionError(
-            f"Unexpected conversion failure for {source_path}: {exc}"
-        ) from exc
+        raise OdsConversionError(f"Unexpected conversion failure for {source_path}: {exc}") from exc
     finally:
         try:
             temp_path.unlink(missing_ok=True)
         except OSError as exc:
             if not published:
-                raise OdsConversionError(
-                    f"Failed to clean up temporary file: {temp_path}"
-                ) from exc
+                raise OdsConversionError(f"Failed to clean up temporary file: {temp_path}") from exc

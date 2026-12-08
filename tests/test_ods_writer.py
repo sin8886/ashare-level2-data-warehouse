@@ -47,9 +47,7 @@ def batches(schema):
     return [first, second]
 
 
-def test_write_record_batches_preserves_data_and_metadata(
-    tmp_path, schema, batches
-):
+def test_write_record_batches_preserves_data_and_metadata(tmp_path, schema, batches):
     output = tmp_path / "sample.parquet"
 
     rows = write_record_batches(
@@ -101,9 +99,7 @@ def test_write_record_batches_rejects_invalid_schema(tmp_path):
         )
 
 
-def test_write_record_batches_rejects_invalid_row_group_size(
-    tmp_path, schema
-):
+def test_write_record_batches_rejects_invalid_row_group_size(tmp_path, schema):
     with pytest.raises(OdsWriterError, match="row_group_size"):
         write_record_batches(
             tmp_path / "invalid.parquet",
@@ -113,12 +109,8 @@ def test_write_record_batches_rejects_invalid_row_group_size(
         )
 
 
-def test_write_record_batches_rejects_wrong_batch_schema(
-    tmp_path, schema
-):
-    wrong_schema = pa.schema(
-        [pa.field("other", pa.string())]
-    )
+def test_write_record_batches_rejects_wrong_batch_schema(tmp_path, schema):
+    wrong_schema = pa.schema([pa.field("other", pa.string())])
     wrong_batch = pa.RecordBatch.from_arrays(
         [pa.array(["value"])],
         schema=wrong_schema,
@@ -132,9 +124,7 @@ def test_write_record_batches_rejects_wrong_batch_schema(
         )
 
 
-def test_validate_parquet_file_rejects_wrong_row_count(
-    tmp_path, schema, batches
-):
+def test_validate_parquet_file_rejects_wrong_row_count(tmp_path, schema, batches):
     output = tmp_path / "sample.parquet"
 
     write_record_batches(

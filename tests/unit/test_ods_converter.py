@@ -40,11 +40,7 @@ def create_source_csv(
 
     source_path = security_dir / (filename or dataset.source_file)
 
-    csv_header = (
-        header
-        if header is not None
-        else [field.source_name for field in dataset.fields]
-    )
+    csv_header = header if header is not None else [field.source_name for field in dataset.fields]
 
     with source_path.open(
         "w",
@@ -61,13 +57,7 @@ def create_source_csv(
 
 
 def create_output_path(tmp_path, data_type):
-    return (
-        tmp_path
-        / "output"
-        / "trade_date=20261030"
-        / data_type
-        / "000001.SZ.parquet"
-    )
+    return tmp_path / "output" / "trade_date=20261030" / data_type / "000001.SZ.parquet"
 
 
 def make_row(column_count, prefix="value"):
@@ -117,9 +107,7 @@ def test_convert_csv_to_parquet_success(
     parquet_file = pq.ParquetFile(output_path)
 
     assert parquet_file.metadata.num_rows == 3
-    assert parquet_file.schema_arrow.names == [
-        field.target_name for field in dataset.fields
-    ]
+    assert parquet_file.schema_arrow.names == [field.target_name for field in dataset.fields]
 
     file_metadata = parquet_file.metadata.metadata
 
@@ -197,9 +185,7 @@ def test_reject_wrong_csv_header(
     data_type = "tick_trade"
     dataset = ods_schema.datasets[data_type]
 
-    wrong_header = [
-        field.source_name for field in dataset.fields
-    ]
+    wrong_header = [field.source_name for field in dataset.fields]
     wrong_header[0] = "错误字段"
 
     source_path = create_source_csv(
@@ -329,11 +315,7 @@ def test_source_file_id_is_deterministic(
     )
 
     second_output = (
-        tmp_path
-        / "second-output"
-        / "trade_date=20261030"
-        / data_type
-        / "000001.SZ.parquet"
+        tmp_path / "second-output" / "trade_date=20261030" / data_type / "000001.SZ.parquet"
     )
 
     second = convert_csv_to_parquet(
@@ -371,9 +353,7 @@ def test_source_file_id_changes_when_source_content_changes(
         config=conversion_config,
     )
 
-    changed_rows = [
-        make_row(dataset.expected_column_count, "changed")
-    ]
+    changed_rows = [make_row(dataset.expected_column_count, "changed")]
     create_source_csv(
         tmp_path,
         dataset,
@@ -381,11 +361,7 @@ def test_source_file_id_changes_when_source_content_changes(
     )
 
     second_output = (
-        tmp_path
-        / "second-output"
-        / "trade_date=20261030"
-        / data_type
-        / "000001.SZ.parquet"
+        tmp_path / "second-output" / "trade_date=20261030" / data_type / "000001.SZ.parquet"
     )
 
     second = convert_csv_to_parquet(
@@ -426,11 +402,7 @@ def test_source_file_id_changes_when_schema_version_changes(
     )
 
     second_output = (
-        tmp_path
-        / "second-output"
-        / "trade_date=20261030"
-        / data_type
-        / "000001.SZ.parquet"
+        tmp_path / "second-output" / "trade_date=20261030" / data_type / "000001.SZ.parquet"
     )
 
     second = convert_csv_to_parquet(

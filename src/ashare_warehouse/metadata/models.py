@@ -113,9 +113,7 @@ class BatchMetadata:
             )
 
         if self.successful_files + self.failed_files > self.total_files:
-            raise MetadataError(
-                "successful_files + failed_files cannot exceed total_files"
-            )
+            raise MetadataError("successful_files + failed_files cannot exceed total_files")
 
         if self.end_time is not None and self.end_time < self.start_time:
             raise MetadataError("end_time cannot be earlier than start_time")
@@ -133,9 +131,7 @@ class BatchMetadata:
             if self.end_time is None:
                 raise MetadataError("SUCCESS batch must have end_time")
             if self.successful_files != self.total_files or self.failed_files != 0:
-                raise MetadataError(
-                    "SUCCESS batch requires all files to succeed"
-                )
+                raise MetadataError("SUCCESS batch requires all files to succeed")
 
         if self.status == BatchStatus.PARTIAL_SUCCESS:
             if self.end_time is None:
@@ -145,9 +141,7 @@ class BatchMetadata:
                     "PARTIAL_SUCCESS batch requires both successful and failed files"
                 )
             if self.successful_files + self.failed_files != self.total_files:
-                raise MetadataError(
-                    "PARTIAL_SUCCESS batch requires all files to be accounted for"
-                )
+                raise MetadataError("PARTIAL_SUCCESS batch requires all files to be accounted for")
 
         if self.status == BatchStatus.FAILED:
             if self.end_time is None:
@@ -194,9 +188,7 @@ class FileMetadata:
         _require_trade_date(self.trade_date)
 
         if self.data_type not in _ALLOWED_DATA_TYPES:
-            raise MetadataError(
-                f"data_type must be one of {sorted(_ALLOWED_DATA_TYPES)}"
-            )
+            raise MetadataError(f"data_type must be one of {sorted(_ALLOWED_DATA_TYPES)}")
 
         _require_non_negative_integer(
             self.source_file_size_bytes,
@@ -211,18 +203,13 @@ class FileMetadata:
             _require_non_negative_integer(self.row_count, "row_count")
 
         if self.source_sha256 is not None:
-            if (
-                not isinstance(self.source_sha256, str)
-                or not _SHA256_PATTERN.fullmatch(self.source_sha256)
+            if not isinstance(self.source_sha256, str) or not _SHA256_PATTERN.fullmatch(
+                self.source_sha256
             ):
-                raise MetadataError(
-                    "source_sha256 must be a 64-character hexadecimal string"
-                )
+                raise MetadataError("source_sha256 must be a 64-character hexadecimal string")
 
         if not _SCHEMA_VERSION_PATTERN.fullmatch(self.schema_version):
-            raise MetadataError(
-                "schema_version must use MAJOR.MINOR.PATCH format"
-            )
+            raise MetadataError("schema_version must use MAJOR.MINOR.PATCH format")
 
         if not isinstance(self.status, FileStatus):
             raise MetadataError("status must be a FileStatus")
@@ -247,14 +234,10 @@ class FileMetadata:
                 "ingestion_timestamp": self.ingestion_timestamp,
             }
             missing = [
-                field_name
-                for field_name, value in required_success_fields.items()
-                if value is None
+                field_name for field_name, value in required_success_fields.items() if value is None
             ]
             if missing:
-                raise MetadataError(
-                    f"SUCCESS file is missing required fields: {missing}"
-                )
+                raise MetadataError(f"SUCCESS file is missing required fields: {missing}")
 
         if self.status == FileStatus.FAILED and self.error_message is None:
             raise MetadataError("FAILED file must have error_message")

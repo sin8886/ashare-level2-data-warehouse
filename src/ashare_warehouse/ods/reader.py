@@ -12,11 +12,9 @@ from typing import Protocol
 class DigestProtocol(Protocol):
     """Interface required by a hashing digest."""
 
-    def update(self, data: bytes) -> None:
-        ...
+    def update(self, data: bytes) -> None: ...
 
-    def hexdigest(self) -> str:
-        ...
+    def hexdigest(self) -> str: ...
 
 
 class HashingRawReader(io.RawIOBase):

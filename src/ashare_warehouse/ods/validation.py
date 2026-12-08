@@ -17,9 +17,7 @@ def validate_file_metadata_against_schema(
 
     dataset = ods_schema.datasets.get(file_metadata.data_type)
     if dataset is None:
-        raise SchemaError(
-            f"Dataset {file_metadata.data_type!r} is not defined in ODS schema"
-        )
+        raise SchemaError(f"Dataset {file_metadata.data_type!r} is not defined in ODS schema")
 
     if file_metadata.trade_date != ods_schema.trade_date:
         raise SchemaError(

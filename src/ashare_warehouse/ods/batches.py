@@ -26,20 +26,14 @@ def build_record_batch(
     for row_index, row in enumerate(rows):
         if len(row) != expected_columns:
             raise OdsBatchError(
-                f"row {row_index} has {len(row)} columns; "
-                f"expected {expected_columns}"
+                f"row {row_index} has {len(row)} columns; expected {expected_columns}"
             )
 
         for column_index, value in enumerate(row):
             if not isinstance(value, str):
-                raise OdsBatchError(
-                    f"row {row_index}, column {column_index} must be a string"
-                )
+                raise OdsBatchError(f"row {row_index}, column {column_index} must be a string")
             columns[column_index].append(value)
 
-    arrays = [
-        pa.array(values, type=pa.string())
-        for values in columns
-    ]
+    arrays = [pa.array(values, type=pa.string()) for values in columns]
 
     return pa.RecordBatch.from_arrays(arrays, schema=schema)

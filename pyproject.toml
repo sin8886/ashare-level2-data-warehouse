@@ -9,6 +9,9 @@ description = "A-share Level-2 Data Warehouse and Microstructure Analytics Platf
 requires-python = ">=3.12,<3.13"
 dependencies = ["PyYAML>=6.0", "pyarrow>=26.0.1"]
 
+[project.scripts]
+ashare-warehouse = "ashare_warehouse.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
