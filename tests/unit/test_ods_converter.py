@@ -2,6 +2,7 @@ import csv
 import hashlib
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -398,7 +399,7 @@ def test_source_file_id_changes_when_schema_version_changes(
 
     updated_schema = dataclasses.replace(
         ods_schema,
-        version="1.0.1",
+        schema_version="1.0.1",
     )
 
     second_output = (
@@ -415,3 +416,156 @@ def test_source_file_id_changes_when_schema_version_changes(
     )
 
     assert first.source_file_id != second.source_file_id
+
+
+def test_reject_invalid_gb18030_encoding(
+    tmp_path,
+    ods_schema,
+    conversion_config,
+):
+    data_type = "tick_trade"
+    dataset = ods_schema.datasets[data_type]
+
+    source_path = create_source_csv(tmp_path, dataset)
+    original_bytes = source_path.read_bytes()
+
+    # Append an invalid GB18030 byte sequence.
+    source_path.write_bytes(original_bytes + b"\xff")
+
+    expected_source_bytes = source_path.read_bytes()
+    output_path = create_output_path(tmp_path, data_type)
+
+    with pytest.raises(OdsConversionError, match="Conversion failed"):
+        convert_csv_to_parquet(
+            source_path,
+            output_path,
+            ods_schema=ods_schema,
+            data_type=data_type,
+            batch_id="invalid-encoding-batch",
+            config=conversion_config,
+        )
+
+    assert source_path.read_bytes() == expected_source_bytes
+    assert not output_path.exists()
+
+    temporary_files = list(output_path.parent.glob(f".{output_path.name}.*.tmp"))
+    assert temporary_files == []
+
+
+def test_decimal_source_field_preserves_raw_string(
+    tmp_path,
+    ods_schema,
+    conversion_config,
+):
+    data_type = "tick_trade"
+    dataset = ods_schema.datasets[data_type]
+
+    row = make_row(dataset.expected_column_count)
+    row[8] = "NOT_A_VALID_DECIMAL"
+
+    source_path = create_source_csv(
+        tmp_path,
+        dataset,
+        rows=[row],
+    )
+    output_path = create_output_path(tmp_path, data_type)
+
+    metadata = convert_csv_to_parquet(
+        source_path,
+        output_path,
+        ods_schema=ods_schema,
+        data_type=data_type,
+        batch_id="decimal-raw-preservation",
+        config=conversion_config,
+    )
+
+    table = pq.read_table(output_path)
+
+    assert metadata.row_count == 1
+    assert table.schema.field("trade_price_raw").type == pa.string()
+    assert table.column("trade_price_raw").to_pylist() == ["NOT_A_VALID_DECIMAL"]
+
+
+def test_reject_malformed_csv_and_cleanup_temporary_file(
+    tmp_path,
+    ods_schema,
+    conversion_config,
+):
+    data_type = "tick_trade"
+    dataset = ods_schema.datasets[data_type]
+
+    source_path = create_source_csv(tmp_path, dataset)
+    original_bytes = source_path.read_bytes()
+
+    # Append a CSV record with an unterminated quoted field.
+    source_path.write_bytes(original_bytes + b'"unterminated\n')
+
+    expected_source_bytes = source_path.read_bytes()
+    output_path = create_output_path(tmp_path, data_type)
+
+    with pytest.raises(OdsConversionError, match="Conversion failed"):
+        convert_csv_to_parquet(
+            source_path,
+            output_path,
+            ods_schema=ods_schema,
+            data_type=data_type,
+            batch_id="malformed-csv-batch",
+            config=conversion_config,
+        )
+
+    assert source_path.read_bytes() == expected_source_bytes
+    assert not output_path.exists()
+
+    temporary_files = list(output_path.parent.glob(f".{output_path.name}.*.tmp"))
+    assert temporary_files == []
+
+
+@pytest.mark.parametrize(
+    ("data_type", "fixture_name", "expected_columns"),
+    [
+        ("market_snapshot", "market_snapshot.csv", 67),
+        ("tick_trade", "tick_trade.csv", 13),
+        ("tick_order", "tick_order.csv", 11),
+    ],
+)
+def test_convert_ods_csv_fixtures(
+    tmp_path,
+    ods_schema,
+    conversion_config,
+    data_type,
+    fixture_name,
+    expected_columns,
+):
+    fixture_path = Path("tests/fixtures/ods") / fixture_name
+    assert fixture_path.is_file()
+
+    source_dir = tmp_path / "000001.SZ"
+    source_dir.mkdir(parents=True)
+
+    source_path = source_dir / ods_schema.datasets[data_type].source_file
+    source_path.write_bytes(fixture_path.read_bytes())
+
+    output_path = create_output_path(tmp_path, data_type)
+    dataset = ods_schema.datasets[data_type]
+
+    metadata = convert_csv_to_parquet(
+        source_path,
+        output_path,
+        ods_schema=ods_schema,
+        data_type=data_type,
+        batch_id=f"fixture-{data_type}",
+        config=conversion_config,
+    )
+
+    table = pq.read_table(output_path)
+
+    assert metadata.status is FileStatus.SUCCESS
+    assert metadata.row_count == 1
+    assert metadata.column_count == expected_columns
+
+    assert table.num_rows == 1
+    assert table.num_columns == expected_columns
+    assert table.schema.names == [field.target_name for field in dataset.fields]
+
+    assert table.column("trailing_empty_field").to_pylist() == [""]
+    assert fixture_path.is_file()

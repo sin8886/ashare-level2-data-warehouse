@@ -26,11 +26,11 @@ def validate_file_metadata_against_schema(
             f"schema={ods_schema.trade_date}"
         )
 
-    if file_metadata.schema_version != ods_schema.version:
+    if file_metadata.schema_version != ods_schema.schema_version:
         raise SchemaError(
             "Schema version mismatch: "
             f"metadata={file_metadata.schema_version}, "
-            f"schema={ods_schema.version}"
+            f"schema={ods_schema.schema_version}"
         )
 
     if file_metadata.column_count != dataset.expected_column_count:

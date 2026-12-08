@@ -13,6 +13,7 @@ import yaml
 
 _ALLOWED_SOURCE_TYPES = {"STRING", "DECIMAL"}
 _PHYSICAL_TYPE = "string"
+_MAPPING_VERSION_PATTERN = re.compile(r"^\d+\.\d+$")
 _SCHEMA_VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -47,7 +48,8 @@ class DatasetSchema:
 class OdsSchema:
     """Immutable ODS schema containing all configured datasets."""
 
-    version: str
+    mapping_version: str
+    schema_version: str
     trade_date: str
     datasets: dict[str, DatasetSchema]
 
@@ -205,6 +207,12 @@ def load_ods_schema(
 
     config = _require_mapping(config, "configuration")
 
+    mapping_version = config.get("version")
+    if not isinstance(mapping_version, str) or not _MAPPING_VERSION_PATTERN.fullmatch(
+        mapping_version
+    ):
+        raise SchemaError("mapping version must use MAJOR.MINOR format")
+
     trade_date = _validate_trade_date(config.get("trade_date"))
 
     raw_datasets = _require_mapping(config.get("datasets"), "configuration.datasets")
@@ -216,7 +224,8 @@ def load_ods_schema(
     }
 
     return OdsSchema(
-        version=schema_version,
+        mapping_version=mapping_version,
+        schema_version=schema_version,
         trade_date=trade_date,
         datasets=datasets,
     )

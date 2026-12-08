@@ -71,7 +71,7 @@ def convert_csv_to_parquet(
 
     expected_schema = to_pyarrow_schema(
         dataset,
-        schema_version=ods_schema.version,
+        schema_version=ods_schema.schema_version,
         trade_date=ods_schema.trade_date,
     )
 
@@ -160,7 +160,7 @@ def convert_csv_to_parquet(
                     (
                         source_path.as_posix(),
                         source_sha256,
-                        ods_schema.version,
+                        ods_schema.schema_version,
                     )
                 )
                 source_file_id = hashlib.sha256(source_identity.encode("utf-8")).hexdigest()
@@ -176,7 +176,7 @@ def convert_csv_to_parquet(
                     "ods.ingestion_timestamp": ingestion_timestamp.isoformat(),
                     "ods.row_count": str(row_count),
                     "ods.column_count": str(dataset.expected_column_count),
-                    "ods.schema_version": ods_schema.version,
+                    "ods.schema_version": ods_schema.schema_version,
                     "ods.trade_date": ods_schema.trade_date,
                 }
 
@@ -208,7 +208,7 @@ def convert_csv_to_parquet(
             ods_file_path=output_path.resolve().as_posix(),
             row_count=row_count,
             column_count=dataset.expected_column_count,
-            schema_version=ods_schema.version,
+            schema_version=ods_schema.schema_version,
             status=FileStatus.SUCCESS,
             ingestion_timestamp=ingestion_timestamp,
         )

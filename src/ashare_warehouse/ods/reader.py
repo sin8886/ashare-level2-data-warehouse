@@ -71,4 +71,4 @@ def open_hashed_csv(
             encoding=encoding,
             newline="",
         ) as text_file:
-            yield csv.reader(text_file), digest
+            yield csv.reader(text_file, strict=True), digest

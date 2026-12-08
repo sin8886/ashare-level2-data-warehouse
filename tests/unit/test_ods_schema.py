@@ -21,7 +21,7 @@ MAPPING_PATH = PROJECT_ROOT / "configs" / "schema" / "field_mapping.yaml"
 def test_load_real_field_mapping():
     schema = load_ods_schema(MAPPING_PATH)
 
-    assert schema.version == "1.0.0"
+    assert schema.schema_version == "1.0.0"
     assert schema.trade_date == "20261030"
     assert set(schema.datasets) == {
         "market_snapshot",
@@ -92,6 +92,37 @@ def test_invalid_schema_version(version):
         load_ods_schema(MAPPING_PATH, schema_version=version)
 
 
+def test_load_mapping_versions():
+    schema = load_ods_schema(MAPPING_PATH)
+
+    assert schema.mapping_version == "1.0"
+    assert schema.schema_version == "1.0.0"
+
+
+@pytest.mark.parametrize(
+    "version",
+    [None, "", "1", "1.0.0", "v1.0", "invalid"],
+)
+def test_invalid_mapping_version_is_rejected(tmp_path, version):
+    path = _write_mapping(
+        tmp_path,
+        lambda config: config.update(version=version),
+    )
+
+    with pytest.raises(SchemaError, match="mapping version"):
+        load_ods_schema(path)
+
+
+def test_missing_mapping_version_is_rejected(tmp_path):
+    def mutate(config):
+        config.pop("version")
+
+    path = _write_mapping(tmp_path, mutate)
+
+    with pytest.raises(SchemaError, match="mapping version"):
+        load_ods_schema(path)
+
+
 def _write_mapping(tmp_path, mutate):
     with MAPPING_PATH.open("r", encoding="utf-8") as file:
         config = yaml.safe_load(file)
@@ -160,7 +191,7 @@ def test_pyarrow_schema_field_names_and_order():
 
     arrow_schema = to_pyarrow_schema(
         dataset,
-        schema_version=schema.version,
+        schema_version=schema.schema_version,
         trade_date=schema.trade_date,
     )
 
@@ -174,7 +205,7 @@ def test_pyarrow_schema_all_physical_types_are_strings():
     for dataset in schema.datasets.values():
         arrow_schema = to_pyarrow_schema(
             dataset,
-            schema_version=schema.version,
+            schema_version=schema.schema_version,
             trade_date=schema.trade_date,
         )
 
@@ -187,7 +218,7 @@ def test_pyarrow_schema_level_metadata():
 
     arrow_schema = to_pyarrow_schema(
         dataset,
-        schema_version=schema.version,
+        schema_version=schema.schema_version,
         trade_date=schema.trade_date,
     )
 
@@ -206,7 +237,7 @@ def test_pyarrow_field_metadata_preserves_source_information():
 
     arrow_schema = to_pyarrow_schema(
         dataset,
-        schema_version=schema.version,
+        schema_version=schema.schema_version,
         trade_date=schema.trade_date,
     )
 
@@ -225,7 +256,7 @@ def test_pyarrow_trailing_empty_field_preserves_empty_source_name():
 
     arrow_schema = to_pyarrow_schema(
         dataset,
-        schema_version=schema.version,
+        schema_version=schema.schema_version,
         trade_date=schema.trade_date,
     )
 
