@@ -97,7 +97,13 @@ def convert_csv_to_parquet(
             source_path,
             encoding=config.encoding,
         ) as (csv_reader, digest):
-            header = next(csv_reader, None)
+            try:
+                header = next(csv_reader, None)
+            except csv.Error as exc:
+                raise OdsConversionError(
+                    f"CSV parse error in {source_path} "
+                    f"at physical line {csv_reader.line_num}: {exc}"
+                ) from exc
 
             if header is None:
                 raise OdsConversionError("Source CSV is empty or has no header")
@@ -110,10 +116,23 @@ def convert_csv_to_parquet(
                 expected_schema,
                 compression=config.compression,
             ) as parquet_writer:
-                for row_number, row in enumerate(csv_reader, start=2):
+                while True:
+                    try:
+                        row = next(csv_reader)
+                    except StopIteration:
+                        break
+                    except csv.Error as exc:
+                        raise OdsConversionError(
+                            f"CSV parse error in {source_path} "
+                            f"at physical line {csv_reader.line_num}: {exc}"
+                        ) from exc
+
+                    row_number = csv_reader.line_num
+
                     if len(row) != len(expected_header):
                         raise OdsConversionError(
-                            f"CSV row {row_number} has {len(row)} columns; "
+                            f"CSV record ending at physical line {row_number} "
+                            f"has {len(row)} columns; "
                             f"expected {len(expected_header)}"
                         )
 

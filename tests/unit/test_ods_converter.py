@@ -239,6 +239,45 @@ def test_reject_wrong_row_column_count(
     assert not output_path.exists()
 
 
+def test_column_count_error_reports_physical_line_after_multiline_record(
+    tmp_path,
+    ods_schema,
+    conversion_config,
+):
+    data_type = "tick_trade"
+    dataset = ods_schema.datasets[data_type]
+
+    valid_row = make_row(dataset.expected_column_count, "valid")
+    invalid_row = make_row(dataset.expected_column_count - 1, "invalid")
+
+    source_path = create_source_csv(tmp_path, dataset)
+    header = ",".join(field.source_name for field in dataset.fields)
+
+    multiline_record = (
+        ",".join(valid_row[:1]) + ',"第一行内容\n第二行内容",' + ",".join(valid_row[2:]) + "\n"
+    )
+    invalid_record = ",".join(invalid_row) + "\n"
+
+    source_path.write_bytes((header + "\n" + multiline_record + invalid_record).encode("gb18030"))
+
+    output_path = create_output_path(tmp_path, data_type)
+
+    with pytest.raises(
+        OdsConversionError,
+        match=r"physical line 4.*columns",
+    ):
+        convert_csv_to_parquet(
+            source_path,
+            output_path,
+            ods_schema=ods_schema,
+            data_type=data_type,
+            batch_id="multiline-physical-line-test",
+            config=conversion_config,
+        )
+
+    assert not output_path.exists()
+
+
 def test_refuse_to_overwrite_existing_output(
     tmp_path,
     ods_schema,
@@ -503,7 +542,10 @@ def test_reject_malformed_csv_and_cleanup_temporary_file(
     expected_source_bytes = source_path.read_bytes()
     output_path = create_output_path(tmp_path, data_type)
 
-    with pytest.raises(OdsConversionError, match="Conversion failed"):
+    with pytest.raises(
+        OdsConversionError,
+        match=r"CSV parse error.*physical line 2",
+    ):
         convert_csv_to_parquet(
             source_path,
             output_path,
