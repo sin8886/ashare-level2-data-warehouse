@@ -17,6 +17,11 @@ from ashare_warehouse.ods.schema import (
     SchemaError,
     load_ods_schema,
 )
+from ashare_warehouse.quality.ods_reconciliation import (
+    ReconciliationError,
+    reconcile_ods,
+    write_reconciliation_reports,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,6 +78,40 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("data/ods"),
         help="ODS output root directory",
+    )
+
+    reconcile_parser = ods_commands.add_parser(
+        "reconcile",
+        help="Reconcile ODS files against the source row-count report",
+    )
+    reconcile_parser.add_argument(
+        "--source-report",
+        type=Path,
+        required=True,
+        help="Source row-count summary CSV",
+    )
+    reconcile_parser.add_argument(
+        "--ods-root",
+        type=Path,
+        default=Path("data/ods"),
+        help="ODS root directory",
+    )
+    reconcile_parser.add_argument(
+        "--mapping",
+        type=Path,
+        default=Path("configs/schema/field_mapping.yaml"),
+        help="ODS field mapping YAML",
+    )
+    reconcile_parser.add_argument(
+        "--schema-version",
+        default="1.0.0",
+        help="ODS schema version",
+    )
+    reconcile_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("reports/quality"),
+        help="Directory for reconciliation reports",
     )
 
     return parser
@@ -154,6 +193,48 @@ def _run_ods_convert(args: argparse.Namespace) -> int:
         return 1
 
 
+def _run_ods_reconcile(args: argparse.Namespace) -> int:
+    """Execute read-only ODS reconciliation and write quality reports."""
+    try:
+        ods_schema = load_ods_schema(
+            args.mapping,
+            schema_version=args.schema_version,
+        )
+
+        results, summary = reconcile_ods(
+            source_report=args.source_report,
+            ods_root=args.ods_root,
+            schema=ods_schema,
+        )
+
+        csv_path, json_path = write_reconciliation_reports(
+            results=results,
+            summary=summary,
+            output_dir=args.output_dir,
+        )
+
+        output = {
+            "status": "COMPLETED",
+            "source_file_count": summary.source_file_count,
+            "ods_file_count": summary.ods_file_count,
+            "result_count": summary.result_count,
+            "status_counts": summary.status_counts,
+            "csv_report": str(csv_path),
+            "json_report": str(json_path),
+        }
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+        return 0
+
+    except (
+        ReconciliationError,
+        SchemaError,
+        OSError,
+        ValueError,
+    ) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = build_parser()
@@ -161,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ods" and args.ods_command == "convert":
         return _run_ods_convert(args)
+
+    if args.command == "ods" and args.ods_command == "reconcile":
+        return _run_ods_reconcile(args)
 
     parser.error("Unsupported command")
     return 2

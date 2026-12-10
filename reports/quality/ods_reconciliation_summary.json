@@ -1,0 +1,10 @@
+{
+  "generated_at": "2026-12-10T08:51:10.340050+00:00",
+  "source_file_count": 23130,
+  "ods_file_count": 3,
+  "result_count": 23130,
+  "status_counts": {
+    "MISSING_ODS": 23127,
+    "SUCCESS": 3
+  }
+}

@@ -221,9 +221,89 @@ DuckDB row counts matched PyArrow Parquet metadata counts.
 
 All inspected files used ZSTD compression.
 
-## 8. Scope Boundaries
+## 8. ODS Quality Reconciliation
 
-Day 16 delivers the storage design document only.
+### 8.1 Purpose
+
+The ODS quality reconciliation process performs read-only,
+file-level validation between the existing source row-count
+baseline and the available Source-aligned ODS Parquet files.
+
+The reconciliation process uses the existing
+`reports/row_count_summary.csv` as its source baseline.
+
+It does not:
+
+- Re-read or rescan the original CSV files.
+- Recalculate source file SHA-256 hashes.
+- Modify original CSV files.
+- Modify or overwrite existing ODS Parquet files.
+- Perform data conversion or repair.
+
+### 8.2 Execution
+
+Run the reconciliation command:
+
+```bash
+ashare-warehouse ods reconcile \
+  --source-report reports/row_count_summary.csv \
+  --ods-root data/ods \
+  --mapping configs/schema/field_mapping.yaml \
+  --schema-version 1.0.0 \
+  --output-dir reports/quality
+```
+
+### 8.3 Validation Rules
+
+For each source baseline record, the reconciliation process checks:
+
+- Source baseline record validity and supported data type.
+- Whether the corresponding ODS Parquet file exists.
+- Whether the Parquet file can be read.
+- Whether the physical Parquet row count matches the source baseline row count.
+- Whether the ODS metadata row count matches the physical row count.
+- Whether `security_code`, `data_type`, `trade_date`, and `schema_version` match the expected values.
+- Whether required metadata fields such as `source_file_path` and `source_file_id` are present.
+- Whether the ODS metadata `source_sha256` has a valid SHA-256 format.
+- Whether the physical column count matches the configured schema.
+- Whether unexpected or unmatched ODS files exist.
+
+The source baseline does not contain source SHA-256 values.
+Therefore, the reconciliation process validates only the format
+of the SHA-256 value stored in ODS metadata; it does not
+recalculate or compare source hashes.
+
+### 8.4 Reconciliation Statuses
+
+| Status | Description |
+|---|---|
+| `SUCCESS` | ODS file exists and all applicable checks pass. |
+| `SOURCE_FAILED` | Source baseline record indicates an unsuccessful source processing status. |
+| `MISSING_ODS` | A source baseline record has no corresponding ODS file. |
+| `ROW_COUNT_MISMATCH` | Physical ODS row count differs from the source baseline. |
+| `METADATA_MISMATCH` | ODS metadata or schema-related validation fails. |
+| `ODS_READ_ERROR` | ODS Parquet file cannot be read or inspected. |
+| `ODS_ORPHAN` | An ODS file cannot be matched to a valid source baseline record. |
+
+### 8.5 Output Reports
+
+The reconciliation process generates two audit reports:
+
+- `reports/quality/ods_reconciliation.csv`: File-level reconciliation results.
+- `reports/quality/ods_reconciliation_summary.json`: Aggregated reconciliation counts and execution summary.
+
+These reports provide traceable evidence of ODS data quality
+without modifying source data or ODS files.
+
+The reconciliation results apply only to the ODS root directory
+specified during execution. A partial ODS dataset must not be
+interpreted as evidence that the entire market dataset has been
+converted successfully.
+
+## 9. Scope Boundaries
+
+Day 16 delivers the storage design document.
+Day 17 adds file-level ODS quality reconciliation.
 
 The following are not implemented by this document:
 
@@ -231,7 +311,6 @@ The following are not implemented by this document:
 - Row-level source_file_id injection.
 - ODS file compaction and target-size tuning.
 - Full-market storage and query benchmarks.
-- ODS row-count reconciliation reports.
 - Persistent ingestion failure reports.
 - Retry and recovery state machines.
 - Downstream DWD, DWS, or ADS storage layouts.
@@ -239,7 +318,7 @@ The following are not implemented by this document:
 These items must be implemented and verified in their
 designated project phases.
 
-## 9. Design Decisions Summary
+## 10. Design Decisions Summary
 
 | Decision | Status |
 |---|---|
@@ -248,6 +327,7 @@ designated project phases.
 | STRING physical schema | Implemented |
 | ZSTD compression | Implemented |
 | 50,000-row batch and row group defaults | Implemented |
+| ODS file-level row-count reconciliation | Implemented |
 | Compacted ODS logical layout | Designed, not implemented |
 | Row-level source_file_id in compacted records | Designed, not implemented |
 | Compacted target file size | Deferred to benchmark |
