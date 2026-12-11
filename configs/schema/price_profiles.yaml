@@ -1,0 +1,15 @@
+# Version identifies this complete configuration, including its rules.
+profile_version: "1.0.0"
+
+# No price unit has been approved for core metrics yet.
+# Rules require market, data_type (market_snapshot), field_name (ODS name),
+# scope (MARKET or SECURITY), symbol (null for MARKET; code.market for SECURITY),
+# effective_from/effective_to (inclusive quoted YYYYMMDD), scale_factor (quoted
+# decimal multiplier or null), and validation_status (VERIFIED or UNCONFIRMED).
+# Evidence is a mapping with reference, scope, market, symbol, data_type,
+# field_name, effective_from and effective_to. Its scope must match the rule and
+# its dates must cover the rule. VERIFIED requires a positive factor.
+# A MARKET evidence scope requires explicit evidence for the entire market;
+# evidence from individual securities must remain SECURITY scoped.
+# Evidence references and their factual sufficiency require human review.
+profiles: []
