@@ -7,7 +7,7 @@ name = "ashare-level2-data-warehouse"
 version = "0.1.0"
 description = "A-share Level-2 Data Warehouse and Microstructure Analytics Platform"
 requires-python = ">=3.12,<3.13"
-dependencies = ["PyYAML>=6.0", "pyarrow>=26.0.1"]
+dependencies = ["PyYAML>=6.0", "pyarrow>=26.0.1", "duckdb>=2.0.1,<2.1"]
 
 [project.scripts]
 ashare-warehouse = "ashare_warehouse.cli:main"
