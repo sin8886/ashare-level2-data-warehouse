@@ -2,7 +2,7 @@
 profile_version: "1.0.0"
 
 # No price unit has been approved for core metrics yet.
-# Rules require market, data_type (market_snapshot or tick_trade), field_name
+# Rules require market, data_type (market_snapshot, tick_trade or tick_order), field_name
 # (an ODS price field belonging to that data type),
 # scope (MARKET or SECURITY), symbol (null for MARKET; code.market for SECURITY),
 # effective_from/effective_to (inclusive quoted YYYYMMDD), scale_factor (quoted

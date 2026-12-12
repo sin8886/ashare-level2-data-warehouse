@@ -117,7 +117,11 @@ def _validate_scope(market: Any, data_type: Any, field_name: Any, context: str) 
     market = _require_string(market, f"{context}.market")
     if not re.fullmatch(r"[A-Z]{2,8}", market):
         raise PriceProfileError(f"{context}.market must be an uppercase market code")
-    fields = {"market_snapshot": _PRICE_FIELDS, "tick_trade": frozenset({"trade_price_raw"})}
+    fields = {
+        "market_snapshot": _PRICE_FIELDS,
+        "tick_trade": frozenset({"trade_price_raw"}),
+        "tick_order": frozenset({"order_price_raw"}),
+    }
     if not isinstance(data_type, str) or data_type not in fields:
         raise PriceProfileError(f"{context}.data_type is not supported")
     if not isinstance(field_name, str) or field_name not in fields[data_type]:

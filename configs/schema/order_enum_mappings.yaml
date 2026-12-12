@@ -1,0 +1,9 @@
+# Versioned, explicitly scoped order enum rules; none have been verified.
+# Each rule requires market, scope (MARKET or SECURITY), symbol (null for MARKET),
+# field_name (order_type or order_code), raw_value, standard_value,
+# effective_from/effective_to (quoted YYYYMMDD, inclusive), validation_status
+# (VERIFIED or UNCONFIRMED). Evidence is a mapping with reference, market, scope,
+# symbol, field_name, raw_value, standard_value, effective_from and effective_to;
+# its scope must match and its dates must cover the rule. Human review is required.
+mapping_version: "1.0.0"
+rules: []
