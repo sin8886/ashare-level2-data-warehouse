@@ -1,0 +1,12 @@
+{
+  "scope_label": "single_security_sample",
+  "trade_date": "20261030",
+  "securities": [
+    {
+      "symbol": "000001.SZ",
+      "quote": "../../data/dws_day26_sample/trade_date=20261030/quote_metrics/000001.SZ.parquet",
+      "trade": "../../data/dws_day27_sample",
+      "order": "../../data/dws_day28_sample"
+    }
+  ]
+}
