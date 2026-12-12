@@ -1,0 +1,5 @@
+# No real event classification, quantity unit, or amount semantics is approved.
+rules_version: "1.0.0"
+event_rules: []
+quantity_rules: []
+amount_rules: []
