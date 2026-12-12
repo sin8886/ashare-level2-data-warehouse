@@ -1,0 +1,5 @@
+# No real market, security, price semantics, or quantity unit has been verified.
+# See docs/quote_metrics.md for the required scope and evidence contract.
+rules_version: "1.0.0"
+book_rules: []
+volume_rules: []
