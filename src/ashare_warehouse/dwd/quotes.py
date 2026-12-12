@@ -1,4 +1,4 @@
-"""Price profiles for market snapshots; scale factors multiply raw prices.
+"""Price profiles and market snapshot standardization.
 
 The public matching result contains no conversion factor. Consumers must use
 the core-metric admission method to obtain one; this is an API contract, not a
@@ -19,7 +19,7 @@ from dataclasses import InitVar, dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal, DecimalException, Inexact, InvalidOperation, localcontext
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import Any, BinaryIO, Literal, Protocol
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -117,10 +117,11 @@ def _validate_scope(market: Any, data_type: Any, field_name: Any, context: str) 
     market = _require_string(market, f"{context}.market")
     if not re.fullmatch(r"[A-Z]{2,8}", market):
         raise PriceProfileError(f"{context}.market must be an uppercase market code")
-    if data_type != "market_snapshot":
-        raise PriceProfileError(f"{context}.data_type must be market_snapshot")
-    if not isinstance(field_name, str) or field_name not in _PRICE_FIELDS:
-        raise PriceProfileError(f"{context}.field_name must be an ODS quote price field")
+    fields = {"market_snapshot": _PRICE_FIELDS, "tick_trade": frozenset({"trade_price_raw"})}
+    if not isinstance(data_type, str) or data_type not in fields:
+        raise PriceProfileError(f"{context}.data_type is not supported")
+    if not isinstance(field_name, str) or field_name not in fields[data_type]:
+        raise PriceProfileError(f"{context}.field_name is not a price field for {data_type}")
 
 
 def _validate_symbol(symbol: Any, market: str, context: str) -> None:
@@ -422,16 +423,22 @@ class _QuoteSource:
     prices: dict[str, tuple[MatchStatus, Decimal | None]]
 
 
-def _quote_source(
-    source_path: Path, ods_schema: OdsSchema, price_profiles: PriceProfiles
-) -> _QuoteSource:
+class _SourceWithLineage(Protocol):
+    @property
+    def parquet(self) -> pq.ParquetFile: ...
+
+    @property
+    def lineage(self) -> dict[str, str]: ...
+
+
+def _open_ods_source(
+    source_path: Path, ods_schema: OdsSchema, data_type: str
+) -> tuple[pq.ParquetFile, pa.Schema, dict[str, str]]:
     if not isinstance(ods_schema, OdsSchema):
         raise QuoteStandardizationError("ods_schema must be an OdsSchema")
-    if not isinstance(price_profiles, PriceProfiles):
-        raise QuoteStandardizationError("price_profiles must be a PriceProfiles")
-    dataset = ods_schema.datasets.get("market_snapshot")
+    dataset = ods_schema.datasets.get(data_type)
     if dataset is None:
-        raise QuoteStandardizationError("ODS schema does not define market_snapshot")
+        raise QuoteStandardizationError(f"ODS schema does not define {data_type}")
     if not source_path.is_file():
         raise QuoteStandardizationError(f"ODS file does not exist: {source_path}")
 
@@ -440,7 +447,7 @@ def _quote_source(
         dataset, schema_version=ods_schema.schema_version, trade_date=ods_schema.trade_date
     )
     if not parquet.schema_arrow.equals(expected, check_metadata=True):
-        raise QuoteStandardizationError("ODS quote schema does not match the configured schema")
+        raise QuoteStandardizationError("ODS schema does not match the configured schema")
 
     footer = parquet.metadata.metadata or {}
     lineage = {}
@@ -455,8 +462,8 @@ def _quote_source(
         if not value.strip():
             raise QuoteStandardizationError(f"ODS lineage is empty: ods.{key}")
         lineage[key] = value
-    if lineage["data_type"] != "market_snapshot":
-        raise QuoteStandardizationError("ODS lineage data_type must be market_snapshot")
+    if lineage["data_type"] != data_type:
+        raise QuoteStandardizationError(f"ODS lineage data_type must be {data_type}")
     if lineage["trade_date"] != ods_schema.trade_date:
         raise QuoteStandardizationError("ODS lineage trade_date does not match schema")
     if lineage["schema_version"] != ods_schema.schema_version:
@@ -486,8 +493,19 @@ def _quote_source(
     symbol = lineage["security_code"]
     if not re.fullmatch(r"[0-9]{6}\.[A-Z]{2,8}", symbol):
         raise QuoteStandardizationError("ODS lineage security_code is invalid")
-    market = symbol.rsplit(".", 1)[1]
     _parse_date(lineage["trade_date"], "ODS trade_date")
+    return parquet, expected, lineage
+
+
+def _quote_source(
+    source_path: Path, ods_schema: OdsSchema, price_profiles: PriceProfiles
+) -> _QuoteSource:
+    if not isinstance(price_profiles, PriceProfiles):
+        raise QuoteStandardizationError("price_profiles must be a PriceProfiles")
+    parquet, expected, lineage = _open_ods_source(source_path, ods_schema, "market_snapshot")
+    dataset = ods_schema.datasets["market_snapshot"]
+    symbol = lineage["security_code"]
+    market = symbol.rsplit(".", 1)[1]
 
     price_fields = tuple(name for name in expected.names if name in _PRICE_FIELDS)
     if set(price_fields) != _PRICE_FIELDS:
@@ -607,7 +625,7 @@ def _parse_quote_decimal(raw: str | None, factor: Decimal | None) -> tuple[Decim
 
 @contextmanager
 def _source_line_numbers(
-    source: _QuoteSource,
+    source: _SourceWithLineage,
     ods_schema: OdsSchema,
     source_csv_path: str | Path | None,
     source_encoding: str | None,
@@ -631,7 +649,7 @@ def _source_line_numbers(
                 raise QuoteStandardizationError("Source CSV size does not match ODS lineage")
             with open_hashed_csv(csv_path, encoding=source_encoding) as (reader, digest):
                 header = next(reader, None)
-                dataset = ods_schema.datasets["market_snapshot"]
+                dataset = ods_schema.datasets[source.lineage["data_type"]]
                 if header != [item.source_name for item in dataset.fields]:
                     raise QuoteStandardizationError("Source CSV header does not match ODS schema")
                 names = source.parquet.schema_arrow.names
@@ -771,38 +789,51 @@ def write_standardized_quotes(
     if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size <= 0:
         raise QuoteStandardizationError("batch_size must be a positive integer")
     source_path = Path(source_path)
-    output_path = Path(output_path)
-    if output_path.exists() or output_path.is_symlink():
-        raise QuoteStandardizationError(f"Output already exists: {output_path}")
-    if output_path.resolve().is_relative_to(source_path.resolve().parent):
-        raise QuoteStandardizationError("DWD output must be outside the ODS source directory")
+    _check_output_location(source_path, Path(output_path))
     source = _quote_source(source_path, ods_schema, price_profiles)
     with _source_line_numbers(
         source, ods_schema, source_csv_path, source_encoding, batch_size
     ) as f:
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp_name = tempfile.mkstemp(
-            prefix=f".{output_path.name}.", suffix=".tmp", dir=output_path.parent
+        return _write_new_parquet(
+            source_path,
+            Path(output_path),
+            source.schema,
+            _standardize_quote_batches(source, price_profiles, batch_size, f),
         )
-        os.close(fd)
-        temporary_path = Path(temp_name)
+
+
+def _check_output_location(source_path: Path, output_path: Path) -> None:
+    if output_path.exists() or output_path.is_symlink():
+        raise QuoteStandardizationError(f"Output already exists: {output_path}")
+    if output_path.resolve().is_relative_to(source_path.resolve().parent):
+        raise QuoteStandardizationError("DWD output must be outside the ODS source directory")
+
+
+def _write_new_parquet(
+    source_path: Path, output_path: Path, schema: pa.Schema, batches: Iterator[pa.RecordBatch]
+) -> int:
+    _check_output_location(source_path, output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{output_path.name}.", suffix=".tmp", dir=output_path.parent
+    )
+    os.close(fd)
+    temporary_path = Path(temp_name)
+    try:
+        rows = 0
+        with pq.ParquetWriter(temporary_path, schema, compression="zstd") as writer:
+            for batch in batches:
+                writer.write_batch(batch)
+                rows += batch.num_rows
+        output = pq.ParquetFile(temporary_path)
+        if output.metadata.num_rows != rows or not output.schema_arrow.equals(
+            schema, check_metadata=True
+        ):
+            raise QuoteStandardizationError("DWD output schema or row count validation failed")
         try:
-            rows = 0
-            with pq.ParquetWriter(temporary_path, source.schema, compression="zstd") as writer:
-                for batch in _standardize_quote_batches(source, price_profiles, batch_size, f):
-                    writer.write_batch(batch)
-                    rows += batch.num_rows
-            output = pq.ParquetFile(temporary_path)
-            if output.metadata.num_rows != rows or not output.schema_arrow.equals(
-                source.schema, check_metadata=True
-            ):
-                raise QuoteStandardizationError("DWD output schema or row count validation failed")
-            try:
-                os.link(temporary_path, output_path)
-            except OSError as exc:
-                raise QuoteStandardizationError(
-                    f"Unable to publish DWD output: {output_path}"
-                ) from exc
-            return rows
-        finally:
-            temporary_path.unlink(missing_ok=True)
+            os.link(temporary_path, output_path)
+        except OSError as exc:
+            raise QuoteStandardizationError(f"Unable to publish DWD output: {output_path}") from exc
+        return rows
+    finally:
+        temporary_path.unlink(missing_ok=True)
