@@ -1,0 +1,37 @@
+rules_version: "1.0.0"
+rules:
+  - rule_id: DWD_REQUIRED_SYMBOL
+    data_types: [market_snapshot, tick_trade, tick_order]
+    field: wind_code
+    check: required
+    allowed_values: []
+    error_code: REQUIRED_VALUE
+    error_message: Source security code is empty.
+  - rule_id: DWD_REQUIRED_TRADE_DATE
+    data_types: [market_snapshot, tick_trade, tick_order]
+    field: trade_date
+    check: required
+    allowed_values: []
+    error_code: REQUIRED_VALUE
+    error_message: Source trade date is empty.
+  - rule_id: DWD_REQUIRED_EVENT_TIME
+    data_types: [market_snapshot, tick_trade, tick_order]
+    field: event_time_raw
+    check: required
+    allowed_values: []
+    error_code: REQUIRED_VALUE
+    error_message: Source event time is empty.
+  - rule_id: DWD_IDENTITY_VALID
+    data_types: [market_snapshot, tick_trade, tick_order]
+    field: identity_status
+    check: allowed
+    allowed_values: [VALID]
+    error_code: INVALID_IDENTITY
+    error_message: Row security code or trade date differs from file lineage.
+  - rule_id: DWD_TIME_VALID
+    data_types: [market_snapshot, tick_trade, tick_order]
+    field: time_parse_status
+    check: allowed
+    allowed_values: [VALID]
+    error_code: INVALID_TIME
+    error_message: Event time is empty or cannot be parsed.
