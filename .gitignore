@@ -51,6 +51,11 @@ Thumbs.db
 # Python package build metadata
 *.egg-info/
 
+# Frontend build and dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
 # Local full-market Level-2 audit results
 reports/audit/s_order/
 

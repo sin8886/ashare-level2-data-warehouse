@@ -139,7 +139,12 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _source_hashes(
-    folder: Path, data_root: Path, rows: list[dict[str, str]], day: str, symbol: str
+    folder: Path,
+    data_root: Path,
+    rows: list[dict[str, str]],
+    day: str,
+    symbol: str,
+    ods_root: Path | None = None,
 ) -> dict[str, str]:
     result = {}
     for row in rows:
@@ -149,15 +154,14 @@ def _source_hashes(
         source = (data_root / relative).resolve()
         if not source.is_relative_to(data_root) or not source.is_file():
             raise PipelineError(f"Missing or unsafe source: {source}")
-        ods = (
-            folder / "ods" / f"trade_date={day}" / DATASETS[row["file_type"]] / f"{symbol}.parquet"
-        )
+        ods_base = ods_root if ods_root is not None else folder / "ods"
+        ods = ods_base / f"trade_date={day}" / DATASETS[row["file_type"]] / f"{symbol}.parquet"
         metadata = pq.ParquetFile(ods).metadata.metadata or {}
         expected = metadata.get(b"ods.source_sha256", b"").decode("ascii")
         observed = _hash(source)
         if observed != expected:
             raise PipelineError(f"Source changed after ODS ingestion: {source}")
-        result[str(relative)] = observed
+        result[relative.as_posix()] = observed
     return result
 
 
@@ -168,8 +172,9 @@ def _checkpoint(
     rows: list[dict[str, str]],
     day: str,
     symbol: str,
+    ods_root: Path | None = None,
 ) -> dict[str, Any]:
-    source_hashes = _source_hashes(folder, data_root, rows, day, symbol)
+    source_hashes = _source_hashes(folder, data_root, rows, day, symbol, ods_root)
     audit = _read_json(folder / "audit" / "dwd_quality_report.json")
     if (
         audit.get("status") != "SUCCESS"
@@ -222,6 +227,7 @@ def _verify_checkpoint(
     rows: list[dict[str, str]],
     day: str,
     symbol: str,
+    ods_root: Path | None = None,
 ) -> dict[str, Any]:
     if path.is_symlink():
         raise PipelineError(f"Checkpoint cannot be a symlink: {path}")
@@ -246,7 +252,7 @@ def _verify_checkpoint(
         for key, value in counts.items()
     ):
         raise PipelineError(f"Invalid checkpoint counts: {path}")
-    actual = _checkpoint(folder, output, data_root, rows, day, symbol)
+    actual = _checkpoint(folder, output, data_root, rows, day, symbol, ods_root)
     if actual != stored:
         raise PipelineError(f"Checkpoint artifacts or source changed: {path}")
     return stored
@@ -364,6 +370,7 @@ def run(args: argparse.Namespace) -> int:
     import fcntl
 
     output = args.output.resolve()
+    ods_root = args.ods_root.resolve() if args.ods_root else None
     if args.resume:
         if not output.is_dir() or not (output / "run_request.json").is_file():
             raise PipelineError("Resume requires an existing initialized run directory")
@@ -371,11 +378,15 @@ def run(args: argparse.Namespace) -> int:
         raise PipelineError("Output directory already exists")
     if not args.data_root.resolve().is_dir() or not output.parent.is_dir():
         raise PipelineError("Data root and output parent must exist")
+    ods_root = args.ods_root.resolve() if args.ods_root else None
+    if ods_root is not None and not ods_root.is_dir():
+        raise PipelineError(f"ODS root does not exist: {ods_root}")
     for source in (
         args.manifest.resolve(),
         args.baseline.resolve(),
         args.data_root.resolve(),
         ROOT / "configs",
+        *([ods_root] if ods_root is not None else []),
     ):
         if output == source or output.is_relative_to(source) or source.is_relative_to(output):
             raise PipelineError(f"Output overlaps input or configuration: {source}")
@@ -395,6 +406,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         args.baseline.resolve(),
         args.data_root.resolve(),
     )
+    ods_root = args.ods_root.resolve() if args.ods_root else None
     output = args.output.resolve()
     if args.reserve_gib < 0 or args.temp_reserve_gib < 0:
         raise PipelineError("Disk reserves must be nonnegative")
@@ -428,6 +440,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         "manifest_path": str(manifest),
         "baseline_path": str(baseline),
         "data_root": str(data_root),
+        "ods_root": str(ods_root) if ods_root is not None else None,
         "input_sha256": hashes,
         "python": sys.version,
         "dependencies": dependencies,
@@ -494,7 +507,7 @@ def _run_locked(args: argparse.Namespace) -> int:
                 marker = output / "checkpoints" / f"{symbol}.json"
                 if marker.exists() or marker.is_symlink():
                     checkpoint = _verify_checkpoint(
-                        marker, output, data_root, sources[symbol], day, symbol
+                        marker, output, data_root, sources[symbol], day, symbol, ods_root
                     )
                     folder = output / checkpoint["folder"]
                     counts.update(checkpoint["counts"])
@@ -515,27 +528,29 @@ def _run_locked(args: argparse.Namespace) -> int:
                 manifest_part, baseline_part = folder / "manifest.csv", folder / "baseline.csv"
                 _write_csv(manifest_part, manifest_fields, sources[symbol])
                 _write_csv(baseline_part, baseline_fields, baselines[symbol])
-                ods, dwd, audit = folder / "ods", folder / "dwd", folder / "audit"
+                ods = ods_root if ods_root is not None else folder / "ods"
+                dwd, audit = folder / "dwd", folder / "audit"
                 quote, trade, order = folder / "quote.parquet", folder / "trade", folder / "order"
                 print(f"[{index}/{len(symbols)}] {symbol}", flush=True)
-                execute(
-                    "ods",
-                    symbol,
-                    [
-                        "run_ods.py",
-                        "--manifest",
-                        str(manifest_part),
-                        "--data-root",
-                        str(data_root),
-                        "--output-root",
-                        str(ods),
-                        "--batch-id",
-                        f"{output.name}-{symbol}",
-                        "--limit-securities",
-                        "1",
-                    ],
-                    folder / "ods.log",
-                )
+                if ods_root is None:
+                    execute(
+                        "ods",
+                        symbol,
+                        [
+                            "run_ods.py",
+                            "--manifest",
+                            str(manifest_part),
+                            "--data-root",
+                            str(data_root),
+                            "--output-root",
+                            str(ods),
+                            "--batch-id",
+                            f"{output.name}-{symbol}",
+                            "--limit-securities",
+                            "1",
+                        ],
+                        folder / "ods.log",
+                    )
                 execute(
                     "dwd",
                     symbol,
@@ -545,6 +560,8 @@ def _run_locked(args: argparse.Namespace) -> int:
                         str(manifest_part),
                         "--ods-root",
                         str(ods),
+                        "--trade-date",
+                        day,
                         "--output-root",
                         str(dwd),
                     ],
@@ -604,7 +621,9 @@ def _run_locked(args: argparse.Namespace) -> int:
                 )
                 if _versions() != versions:
                     raise PipelineError("Code or configuration changed during processing")
-                checkpoint = _checkpoint(folder, output, data_root, sources[symbol], day, symbol)
+                checkpoint = _checkpoint(
+                    folder, output, data_root, sources[symbol], day, symbol, ods_root
+                )
                 _publish_checkpoint(marker, checkpoint)
                 counts.update(checkpoint["counts"])
                 report["counts"] = dict(counts)
@@ -628,6 +647,7 @@ def _run_locked(args: argparse.Namespace) -> int:
                     sources[symbol],
                     day,
                     symbol,
+                    ods_root,
                 )
             market_manifest = run_dir / "market_manifest.json"
             _write_json(
@@ -695,6 +715,11 @@ def main() -> int:
     )
     parser.add_argument("--baseline", type=Path, default=ROOT / "reports/row_count_summary.csv")
     parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument(
+        "--ods-root",
+        type=Path,
+        help="Reuse a previously completed date-partitioned ODS root instead of rebuilding ODS.",
+    )
     parser.add_argument("--output", type=Path, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--limit-securities", type=int)

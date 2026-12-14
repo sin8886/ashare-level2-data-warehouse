@@ -315,6 +315,19 @@ def test_integer_trade_date_is_normalized():
     assert schema.trade_date == "20261030"
 
 
+def test_trade_date_can_be_overridden_without_changing_mapping(tmp_path):
+    schema = load_ods_schema(MAPPING_PATH, trade_date="20261029")
+
+    assert schema.trade_date == "20261029"
+    assert load_ods_schema(MAPPING_PATH).trade_date == "20261030"
+
+
+@pytest.mark.parametrize("trade_date", ["2026-10-29", "20261301", "20260230", True])
+def test_invalid_trade_date_override_is_rejected(trade_date):
+    with pytest.raises(SchemaError):
+        load_ods_schema(MAPPING_PATH, trade_date=trade_date)
+
+
 def _make_file_metadata(**overrides):
     values = {
         "source_file_id": "source-001",

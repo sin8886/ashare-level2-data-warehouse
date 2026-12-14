@@ -255,6 +255,15 @@ def test_manifest_incomplete_and_duplicate_fail_preflight(batch):
     assert not batch.output_root.exists()
 
 
+def test_trade_date_override_is_used_for_manifest_validation(batch):
+    batch.trade_date = "20261029"
+
+    with pytest.raises(run_dwd.BatchError, match="trade date mismatch"):
+        run_dwd.run_batch(batch)
+
+    assert not batch.output_root.exists()
+
+
 def test_unavailable_manifest_source_cannot_report_success(batch):
     with batch.manifest.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.reader(stream))

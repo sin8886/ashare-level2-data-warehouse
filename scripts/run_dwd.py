@@ -397,6 +397,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--rules", type=Path, default=ROOT / "configs" / "quality" / "dwd_rules.yaml"
     )
+    parser.add_argument(
+        "--trade-date",
+        help="Override the mapping file's default date with this YYYYMMDD trading date.",
+    )
     parser.add_argument("--schema-version", default="1.0.0")
     parser.add_argument("--limit-securities", type=int)
     parser.add_argument("--batch-size", type=int, default=8192)
@@ -435,7 +439,11 @@ def run_batch(args: argparse.Namespace) -> int:
     )
     snapshot_paths = config_paths + (Path(__file__).resolve(),) + code
     snapshot = _snapshot(snapshot_paths, args.schema_version)
-    ods_schema = load_ods_schema(config_paths[0], schema_version=args.schema_version)
+    ods_schema = load_ods_schema(
+        config_paths[0],
+        schema_version=args.schema_version,
+        trade_date=args.trade_date,
+    )
     profiles = load_price_profiles(config_paths[1])
     enums = load_order_enum_mappings(config_paths[2])
     rules = load_quality_rules(config_paths[3])

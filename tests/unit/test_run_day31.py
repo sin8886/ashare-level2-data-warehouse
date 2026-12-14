@@ -140,6 +140,43 @@ def test_csv_writer_preserves_selected_rows(tmp_path):
         pipeline._write_csv(path, ["symbol", "value"], rows)
 
 
+def test_checkpoint_uses_external_ods_root_without_reconverting(tmp_path):
+    data_root = tmp_path / "raw"
+    source_dir = data_root / "000001.SZ"
+    source_dir.mkdir(parents=True)
+    source = source_dir / "行情.csv"
+    source.write_bytes(b"source-bytes")
+    ods_root = tmp_path / "existing_ods"
+    ods_path = (
+        ods_root
+        / "trade_date=20261029"
+        / "market_snapshot"
+        / "000001.SZ.parquet"
+    )
+    ods_path.parent.mkdir(parents=True)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    schema = pa.schema(
+        [pa.field("value", pa.string())],
+        metadata={b"ods.source_sha256": digest.encode("ascii")},
+    )
+    pq.write_table(pa.Table.from_pylist([{"value": "raw"}], schema=schema), ods_path)
+    row = {
+        "relative_path": "000001.SZ/行情.csv",
+        "file_type": "行情",
+    }
+
+    result = pipeline._source_hashes(
+        tmp_path / "attempt",
+        data_root,
+        [row],
+        "20261029",
+        "000001.SZ",
+        ods_root,
+    )
+
+    assert result == {"000001.SZ/行情.csv": digest}
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="wait4 measures Linux RSS")
 def test_pipeline_failure_publishes_report_without_market_output(tmp_path):
     manifest, baseline = _rows()

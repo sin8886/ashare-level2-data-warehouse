@@ -192,6 +192,7 @@ def _parse_dataset(name: str, raw_dataset: Any) -> DatasetSchema:
 def load_ods_schema(
     mapping_path: str | Path,
     schema_version: str = "1.0.0",
+    trade_date: str | None = None,
 ) -> OdsSchema:
     """Load and validate an ODS schema from field_mapping.yaml."""
 
@@ -213,7 +214,11 @@ def load_ods_schema(
     ):
         raise SchemaError("mapping version must use MAJOR.MINOR format")
 
-    trade_date = _validate_trade_date(config.get("trade_date"))
+    configured_trade_date = _validate_trade_date(config.get("trade_date"))
+    if trade_date is None:
+        trade_date = configured_trade_date
+    else:
+        trade_date = _validate_trade_date(trade_date)
 
     raw_datasets = _require_mapping(config.get("datasets"), "configuration.datasets")
     if not raw_datasets:

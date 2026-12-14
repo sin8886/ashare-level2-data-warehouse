@@ -227,6 +227,7 @@ class DuckDBClient:
         start: time | None = None,
         end: time | None = None,
         limit: int = 1000,
+        after_ordinal: int | None = None,
     ) -> pa.Table:
         """Return at most 1,000 DWD rows with lineage, in source order."""
         _validate_times(start, end)
@@ -234,6 +235,10 @@ class DuckDBClient:
             raise QueryError("A single security symbol is required")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise QueryError("limit must be an integer between 1 and 1000")
+        if after_ordinal is not None and (
+            type(after_ordinal) is not int or after_ordinal < 0
+        ):
+            raise QueryError("after_ordinal must be a non-negative integer")
         if (
             not isinstance(columns, tuple)
             or not columns
@@ -251,6 +256,11 @@ class DuckDBClient:
             raise QueryError(f"Unknown DWD fields: {sorted(missing)}")
         projection = ", ".join('"' + name.replace('"', '""') + '"' for name in projection_columns)
         sql, params = self._sql_parts(files, symbol, start, end)
+        if after_ordinal is not None:
+            sql += " AND source_record_ordinal > ?" if " WHERE " in sql else (
+                " WHERE source_record_ordinal > ?"
+            )
+            params.append(after_ordinal)
         relation = self._conn().sql(
             f"SELECT {projection}{sql} ORDER BY source_record_ordinal LIMIT ?",
             params=[*params, limit],

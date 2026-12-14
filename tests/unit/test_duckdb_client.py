@@ -121,6 +121,25 @@ def test_fetch_preserves_raw_prices_and_half_open_time_bounds(batch):
     assert limited.column("source_record_ordinal").to_pylist() == [1]
 
 
+def test_fetch_cursor_preserves_source_order_and_scope(batch):
+    with DuckDBClient(batch) as client:
+        first = client.fetch_events(
+            "tick_trade", "20261030", "000001.SZ", columns=("trade_price_raw",),
+            start=time(9, 30), end=time(10), limit=1,
+        )
+        second = client.fetch_events(
+            "tick_trade", "20261030", "000001.SZ", columns=("trade_price_raw",),
+            start=time(9, 30), end=time(10), limit=1,
+            after_ordinal=first.column("source_record_ordinal")[0].as_py(),
+        )
+        with pytest.raises(QueryError, match="after_ordinal"):
+            client.fetch_events(
+                "tick_trade", "20261030", "000001.SZ", columns=("symbol",), after_ordinal=-1
+            )
+    assert first.column("trade_price_raw").to_pylist() == ["115300"]
+    assert second.column("trade_price_raw").to_pylist() == ["2748800"]
+
+
 @pytest.mark.parametrize(
     ("kind", "date", "symbol"),
     [
