@@ -35,3 +35,25 @@ python scripts/build_ads.py --market-dir data/dws_day29_sample --output data/ads
 状态原样保留，不把候选包装成已验证匹配率。质量表中的状态计数按上游口径统计；
 无时间但已隔离的记录可以计入隔离，而不一定计入 `invalid_time_rows`，应同时查看
 `unbucketed_rows`。未验证价格、数量、金额与事件语义不会被赋予单位或填零。
+
+## Day 35：运行级质量摘要
+
+`scripts/build_day35_quality.py` 将单次 Day 31 并行运行的状态、已有质量 ADS 和
+顶层资源事件关联到新的独立输出，不修改历史批次或重新处理原始数据：
+
+```bash
+.venv/bin/python -B scripts/build_day35_quality.py \
+  --run-dir data/day31_parallel_full_20261213/runs/a09b73fbac544c1fabd9a608d9293fac \
+  --output data/day35_quality_example
+```
+
+输出目录必须不存在；`summary.json` 是最后发布的完成标志。`ads_data_quality_run.parquet`
+为每次运行一行，`ads_data_quality_run_events.parquet` 记录该次运行的顶层事件；
+原有证券 × 主题质量明细仍保留在其原位置并以路径和 SHA-256 关联。成功运行须通过
+ADS 哈希、范围和审计计数核对。失败或中断运行允许没有 ADS，缺失数据保持 null，
+不以零代替；生成摘要成功不代表原流水线成功，应读取 `run_status`。
+
+失败文件数目前未统一采集，`failed_file_count` 为 null、状态为 `NOT_COLLECTED`；
+错误信息和日志路径来自原运行记录。顶层事件不包含所有分片或历史重试，事件中的
+峰值 RSS 是单个子进程值，不代表并行总内存。覆盖仅针对运行使用的 Manifest，不证明
+覆盖整个市场。

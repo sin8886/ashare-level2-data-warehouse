@@ -11,6 +11,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime, time
 from pathlib import Path
+from time import perf_counter
 
 import duckdb
 
@@ -49,8 +50,21 @@ def main() -> int:
                 start=args.start,
                 end=args.end,
             )
+            started = perf_counter()
+            events = client.fetch_events(
+                args.data_type,
+                args.trade_date,
+                args.symbol,
+                columns=("symbol", "event_time"),
+                start=args.start,
+                end=args.end,
+                limit=1000,
+            )
+            fetch_elapsed = perf_counter() - started
         if not window["result_rows"] <= symbol["result_rows"] <= scan["result_rows"]:
             raise QueryError("Filtered row counts are inconsistent with the full scan")
+        if events.num_rows != min(window["result_rows"], 1000):
+            raise QueryError("Bounded fetch row count does not match the filtered scan")
         report = {
             "version": "1.0.0",
             "generated_at": datetime.now(UTC).isoformat(),
@@ -68,13 +82,26 @@ def main() -> int:
             },
             "method": (
                 "One sequential execution per query; no cold-cache control. "
-                "Committed DWD and quarantine SHA-256 are checked before and after each query, "
-                "outside measured elapsed time; these reads may warm the OS cache. "
+                "Committed DWD and quarantine SHA-256 are checked before and after each query; "
+                "scan timings exclude those checks, which may warm the OS cache. "
+                "The bounded fetch wall time includes its file verification and result conversion. "
                 "All DWD rows are included, including quarantined rows. The state database "
                 "does not establish complete manifest or market coverage."
             ),
             "status": "INCOMPLETE" if scan["coverage"]["excluded_tasks"] else "RECORDED",
-            "scenarios": {"scan": scan, "symbol": symbol, "symbol_time": window},
+            "scenarios": {
+                "scan": scan,
+                "symbol": symbol,
+                "symbol_time": window,
+                "bounded_fetch": {
+                    "elapsed_seconds": fetch_elapsed,
+                    "result_rows": events.num_rows,
+                    "limit": 1000,
+                    "truncated": window["result_rows"] > 1000,
+                    "columns": events.column_names,
+                    "coverage": window["coverage"],
+                },
+            },
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(

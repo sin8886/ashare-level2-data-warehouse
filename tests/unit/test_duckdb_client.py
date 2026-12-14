@@ -234,8 +234,51 @@ def test_benchmark_cli_records_plan_metrics_and_does_not_overwrite(batch, tmp_pa
     assert report["status"] == "INCOMPLETE"
     assert report["scenarios"]["scan"]["result_rows"] == 8
     assert report["scenarios"]["symbol_time"]["result_rows"] == 2
+    fetch = report["scenarios"]["bounded_fetch"]
+    assert fetch["result_rows"] == 2
+    assert fetch["truncated"] is False
+    assert fetch["elapsed_seconds"] >= 0
+    assert fetch["coverage"]["coverage"] == "SUCCESSFUL_TASKS_ONLY"
+    assert "source_record_ordinal" in fetch["columns"]
     before = output.read_bytes()
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     assert result.returncode == 1
     assert "already exists" in result.stderr
     assert output.read_bytes() == before
+
+
+def test_benchmark_cli_reports_truncated_fetch(batch, tmp_path):
+    source = batch / "dwd" / "trade_date=20261030" / "tick_trade" / "000001.SZ.parquet"
+    row = pq.ParquetFile(source).read().slice(1, 1)
+    table = pa.concat_tables([row] * 1001)
+    index = table.schema.get_field_index("source_record_ordinal")
+    table = table.set_column(index, "source_record_ordinal", pa.array(range(1, 1002)))
+    pq.write_table(table, source)
+    with sqlite3.connect(batch / "state.sqlite3") as conn:
+        conn.execute(
+            "UPDATE tasks SET dwd_sha256=? WHERE task_key=?",
+            (hashlib.sha256(source.read_bytes()).hexdigest(), "20261030/tick_trade/000001.SZ"),
+        )
+    output = tmp_path / "baseline.json"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "benchmark_duckdb.py"),
+            "--batch-root",
+            str(batch),
+            "--trade-date",
+            "20261030",
+            "--symbol",
+            "000001.SZ",
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["scenarios"]["symbol_time"]["result_rows"] == 1001
+    assert report["scenarios"]["bounded_fetch"]["result_rows"] == 1000
+    assert report["scenarios"]["bounded_fetch"]["truncated"] is True
