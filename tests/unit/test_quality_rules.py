@@ -136,6 +136,42 @@ def test_no_violations_produces_empty_quarantine(tmp_path, rules):
     assert pq.ParquetFile(output).metadata.num_rows == 0
 
 
+@pytest.mark.parametrize("batch_size", [1, 2, 16])
+def test_quarantine_retains_unchecked_fields_and_violation_order(tmp_path, rules, batch_size):
+    source = create_dwd(
+        tmp_path,
+        [
+            {"order_code": "valid"},
+            {
+                "event_time_raw": "",
+                "time_parse_status": "EMPTY",
+                "order_code": "A",
+                "order_price_raw": "10000",
+            },
+            {},
+            {"wind_code": "", "identity_status": "MISMATCH", "order_code": "B"},
+        ],
+    )
+    output = tmp_path / "quarantine" / "bad.parquet"
+    summary = write_quarantine(source, output, rules=rules, batch_size=batch_size)
+    rows = pq.ParquetFile(output).read().to_pylist()
+    assert (summary.input_rows, summary.valid_rows, summary.quarantined_rows, summary.violations) == (
+        4,
+        2,
+        2,
+        4,
+    )
+    assert [
+        (row["source_record_ordinal"], row["rule_id"], row["order_code"], row["order_price_raw"])
+        for row in rows
+    ] == [
+        (2, "DWD_REQUIRED_EVENT_TIME", "A", "10000"),
+        (2, "DWD_TIME_VALID", "A", "10000"),
+        (4, "DWD_REQUIRED_SYMBOL", "B", "2748800"),
+        (4, "DWD_IDENTITY_VALID", "B", "2748800"),
+    ]
+
+
 def test_missing_rule_field_or_corrupt_lineage_fails_without_publication(tmp_path, rules):
     source = create_dwd(tmp_path, [{}], remove="time_parse_status")
     output = tmp_path / "quarantine" / "bad.parquet"

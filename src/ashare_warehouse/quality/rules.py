@@ -207,8 +207,9 @@ def _violations(
 ) -> Iterator[pa.RecordBatch]:
     detected_at = datetime.now(UTC)
     ordinal = 0
+    needed_columns = list(dict.fromkeys((*_REQUIRED_LINEAGE, *(rule.field for rule in active))))
     for batch in parquet.iter_batches(batch_size=batch_size):
-        columns = batch.to_pydict()
+        columns = batch.select(needed_columns).to_pydict()
         indices = []
         failed_rules = []
         for index in range(batch.num_rows):

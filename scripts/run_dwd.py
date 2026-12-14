@@ -399,7 +399,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--schema-version", default="1.0.0")
     parser.add_argument("--limit-securities", type=int)
-    parser.add_argument("--batch-size", type=int, default=4096)
+    parser.add_argument("--batch-size", type=int, default=8192)
     return parser
 
 

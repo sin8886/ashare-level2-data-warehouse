@@ -60,8 +60,10 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _rows(parquet: pq.ParquetFile, batch_size: int) -> Iterator[dict[str, Any]]:
-    for batch in parquet.iter_batches(batch_size=batch_size):
+def _rows(
+    parquet: pq.ParquetFile, batch_size: int, columns: list[str] | None = None
+) -> Iterator[dict[str, Any]]:
+    for batch in parquet.iter_batches(batch_size=batch_size, columns=columns):
         yield from batch.to_pylist()
 
 
@@ -261,6 +263,8 @@ def _audit_file(
     time_min = time_max = None
     rows = raw_mismatch = lineage_mismatch = duplicates = quarantined = q_mismatch = 0
     missing_ods = missing_dwd = 0
+    quarantine_cursor = db.execute("SELECT ordinal, payload FROM quarantine ORDER BY ordinal")
+    quarantine_entry = quarantine_cursor.fetchone()
     for ods_row, row in zip_longest(_rows(ods, batch_size), _rows(normalized, batch_size)):
         if row is None:
             missing_dwd += 1
@@ -287,11 +291,12 @@ def _audit_file(
         encoded = pickle.dumps(raw_values, protocol=4)
         if not db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (encoded,)).rowcount:
             duplicates += 1
-        checks = db.execute("SELECT payload FROM quarantine WHERE ordinal=?", (rows,)).fetchall()
-        if checks:
+        if quarantine_entry is not None and quarantine_entry[0] == rows:
             quarantined += 1
             expected = pickle.dumps(tuple(row[name] for name in dwd_names), protocol=4)
-            q_mismatch += sum(record[0] != expected for record in checks)
+            while quarantine_entry is not None and quarantine_entry[0] == rows:
+                q_mismatch += int(quarantine_entry[1] != expected)
+                quarantine_entry = quarantine_cursor.fetchone()
         status_counts[row["time_parse_status"] or "<NULL>"] += 1
         identity_counts[row["identity_status"] or "<NULL>"] += 1
         event = row["event_time"]
@@ -302,6 +307,7 @@ def _audit_file(
                 time_max = event
         for stats in prices.values():
             _observe_price(stats, row)
+    quarantine_cursor.close()
     db.commit()
     q_out_of_range = db.execute(
         "SELECT COUNT(*) FROM quarantine WHERE ordinal > ?", (rows,)
@@ -380,8 +386,9 @@ def _association_candidates(
         if _sha256(Path(order["dwd_path"])) != order["dwd_sha256"]:
             raise AuditError("Order DWD changed before association")
         order_file = pq.ParquetFile(order["dwd_path"])
-        _require_columns(order_file, {"order_id", "exchange_order_id", "identity_status"}, "orders")
-        for row in _rows(order_file, batch_size):
+        order_columns = ["order_id", "exchange_order_id", "identity_status"]
+        _require_columns(order_file, set(order_columns), "orders")
+        for row in _rows(order_file, batch_size, columns=order_columns):
             if row["identity_status"] != "VALID":
                 invalid_orders += 1
                 continue
@@ -395,25 +402,22 @@ def _association_candidates(
                     )
         db.commit()
     trade_file = pq.ParquetFile(trade["dwd_path"])
-    _require_columns(
-        trade_file,
-        {
-            "ask_order_ref",
-            "bid_order_ref",
-            "trade_id",
-            "identity_status",
-            "source_file_id",
-            "source_record_ordinal",
-            "source_row_number",
-        },
-        "trades",
-    )
+    trade_columns = [
+        "ask_order_ref",
+        "bid_order_ref",
+        "trade_id",
+        "identity_status",
+        "source_file_id",
+        "source_record_ordinal",
+        "source_row_number",
+    ]
+    _require_columns(trade_file, set(trade_columns), "trades")
     counts = {
         side: {"match_status": Counter(), "order_id": Counter(), "exchange_order_id": Counter()}
         for side in ("ASK", "BID")
     }
     output = []
-    for row in _rows(trade_file, batch_size):
+    for row in _rows(trade_file, batch_size, columns=trade_columns):
         for side, field in (("ASK", "ask_order_ref"), ("BID", "bid_order_ref")):
             ref = row[field]
             candidate_counts: list[int | None] = [None, None]

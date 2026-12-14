@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+import ashare_warehouse.quality.dwd_audit as dwd_audit
 from ashare_warehouse.ods.config import OdsConversionConfig
 from ashare_warehouse.ods.load_orders import load_orders
 from ashare_warehouse.ods.load_quotes import load_quotes
@@ -274,6 +275,69 @@ def test_quarantine_payload_mismatch_is_counted(sample):
     assert _file(report, "market_snapshot")["differences"]["quarantine_payload_mismatches"] > 0
 
 
+def test_quarantine_reconciliation_preserves_duplicate_and_out_of_range_rules(sample):
+    root, baseline, output, symbol = sample
+    path = _published(root, "market_snapshot", symbol, "quarantine")
+    original = pq.ParquetFile(path).read()
+    first = original.to_pylist()[0]
+    changed = {**first, "rule_id": first["rule_id"] + "_different", "last_price_raw": "changed"}
+    duplicate = {**first, "last_price_raw": "ignored_duplicate"}
+    out_of_range = {**first, "source_record_ordinal": 99}
+    invalid = {**first, "source_record_ordinal": 0}
+    table = pa.Table.from_pylist(
+        [first, changed, duplicate, out_of_range, invalid], schema=original.schema
+    )
+    _rewrite_and_record_hash(root, "market_snapshot", symbol, table, "quarantine")
+
+    report = run_dwd_audit(root, baseline, output, batch_size=1)
+    quote = _file(report, "market_snapshot")
+    assert quote["quarantine_violations"] == 5
+    assert quote["quarantined_rows"] == 1
+    assert quote["differences"]["quarantine_payload_mismatches"] == 1
+    assert quote["differences"]["quarantine_out_of_range_violations"] == 1
+    assert quote["differences"]["quarantine_metadata_errors"] == {
+        "duplicate_rule_per_row": 1,
+        "invalid_locator_or_rule": 1,
+    }
+
+
+def test_quarantine_reconciliation_does_not_depend_on_file_order(sample):
+    root, baseline, output, symbol = sample
+    before = run_dwd_audit(root, baseline, output, batch_size=1)
+    path = _published(root, "market_snapshot", symbol, "quarantine")
+    original = pq.ParquetFile(path).read()
+    ordinals = original.column("source_record_ordinal").to_pylist()
+    assert len(set(ordinals)) >= 2
+    indices = pa.array(list(reversed(range(original.num_rows))), type=pa.int64())
+    reversed_rows = original.take(indices)
+    _rewrite_and_record_hash(root, "market_snapshot", symbol, reversed_rows, "quarantine")
+
+    after = run_dwd_audit(root, baseline, output.with_name("reordered"), batch_size=1)
+    assert before["status"] == after["status"] == "SUCCESS"
+    assert _file(before, "market_snapshot") == _file(after, "market_snapshot")
+
+
+def test_quarantine_queries_do_not_scale_with_audited_rows(sample, monkeypatch):
+    root, baseline, output, _ = sample
+    original_connect = sqlite3.connect
+    statements = []
+
+    def connect(database, *args, **kwargs):
+        connection = original_connect(database, *args, **kwargs)
+        if str(database).endswith("audit.sqlite3"):
+            connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+    report = run_dwd_audit(root, baseline, output, batch_size=1)
+    quarantine_selects = [
+        sql for sql in statements if sql.startswith("SELECT ") and "FROM quarantine" in sql
+    ]
+    assert report["status"] == "SUCCESS"
+    assert report["audited_totals"]["dwd_rows"] == 12
+    assert len(quarantine_selects) == 6
+
+
 def test_missing_dwd_row_is_quantified_and_remaining_trade_references_are_retained(sample):
     root, baseline, output, symbol = sample
     path = _published(root, "tick_trade", symbol)
@@ -303,14 +367,29 @@ def test_raw_data_modification_is_quantified(sample):
     assert _file(report, "tick_trade")["differences"]["raw_field_mismatch_rows"] == 1
 
 
-def test_candidate_indexes_do_not_leak_between_securities(tmp_path):
+def test_candidate_indexes_do_not_leak_between_securities(tmp_path, monkeypatch):
+    projections = []
+    original_rows = dwd_audit._rows
+
+    def track_rows(parquet, batch_size, columns=None):
+        projections.append((set(parquet.schema_arrow.names), set(columns) if columns else None))
+        return original_rows(parquet, batch_size, columns)
+
+    monkeypatch.setattr(dwd_audit, "_rows", track_rows)
     pairs = []
     for symbol, order_id in (("000001.SZ", "100"), ("600000.SH", "200")):
         order_path = tmp_path / f"{symbol}-order.parquet"
         trade_path = tmp_path / f"{symbol}-trade.parquet"
         pq.write_table(
             pa.Table.from_pylist(
-                [{"order_id": order_id, "exchange_order_id": order_id, "identity_status": "VALID"}]
+                [
+                    {
+                        "order_id": order_id,
+                        "exchange_order_id": order_id,
+                        "identity_status": "VALID",
+                        "unused_order_field": "ignored",
+                    }
+                ]
             ),
             order_path,
         )
@@ -325,6 +404,7 @@ def test_candidate_indexes_do_not_leak_between_securities(tmp_path):
                         "source_file_id": "source",
                         "source_record_ordinal": 1,
                         "source_row_number": 2,
+                        "unused_trade_field": "ignored",
                     }
                 ]
             ),
@@ -356,6 +436,12 @@ def test_candidate_indexes_do_not_leak_between_securities(tmp_path):
     asks = [row for row in rows if row["direction"] == "ASK"]
     assert [row["order_id_candidate_count"] for row in asks] == [1, 0]
     assert all(row["match_status"] == "UNKNOWN_ID_NAMESPACE" for row in asks)
+    assert len(projections) == 4
+    for schema_names, columns in projections:
+        assert columns is not None
+        assert columns < schema_names
+        assert "unused_order_field" not in columns
+        assert "unused_trade_field" not in columns
 
 
 def test_missing_baseline_dataset_and_existing_output_are_rejected(sample):

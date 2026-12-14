@@ -105,6 +105,24 @@ def test_batch_writes_three_datasets_and_skips_identical_rerun(batch):
     assert summary["newly_processed_rows"] == 0
 
 
+def test_default_batch_size_is_used_for_dwd_and_can_be_overridden(batch):
+    args = run_dwd.build_parser().parse_args(
+        [
+            "--manifest",
+            str(batch.manifest),
+            "--ods-root",
+            str(batch.ods_root),
+            "--output-root",
+            str(batch.output_root),
+        ]
+    )
+    assert run_dwd.run_batch(args) == 0
+    assert last_summary(args)["batch_size"] == 8192
+    batch.output_root = batch.output_root.with_name("override")
+    assert run_dwd.run_batch(batch) == 0
+    assert last_summary(batch)["batch_size"] == 1
+
+
 def test_published_output_damage_is_not_silently_skipped(batch):
     assert run_dwd.run_batch(batch) == 0
     path = batch.output_root / "dwd" / "trade_date=20261030" / "tick_trade" / "000001.SZ.parquet"
