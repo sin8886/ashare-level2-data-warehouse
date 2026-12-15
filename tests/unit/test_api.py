@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import sqlite3
 from datetime import date, time
 from decimal import Decimal
@@ -11,13 +12,107 @@ import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
-from ashare_warehouse.api.data import Settings
-from ashare_warehouse.api.main import create_app
+from ashare_warehouse.api.data import DataError, DaySettings, Settings
+from ashare_warehouse.api.main import _settings, create_app
 from ashare_warehouse.query import duckdb_client as duckdb_client_module
 
 
 def _sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copy_ads_for_day(source, target, day, scope_label):
+    target.mkdir(parents=True)
+    summary = json.loads((source / "summary.json").read_text(encoding="utf-8"))
+    trade_date = date(int(day[:4]), int(day[4:6]), int(day[6:]))
+    for name in summary["datasets"]:
+        source_path = source / name
+        target_path = target / name
+        table = pq.read_table(source_path)
+        for index, field in enumerate(table.schema):
+            if field.name in {"trade_date", "trade_date_standard"}:
+                value = trade_date if pa.types.is_date(field.type) else day
+                table = table.set_column(
+                    index,
+                    field,
+                    pa.array([value] * table.num_rows, type=field.type),
+                )
+            elif field.name == "scope_label":
+                table = table.set_column(
+                    index,
+                    field,
+                    pa.array([scope_label] * table.num_rows, type=field.type),
+                )
+        pq.write_table(table, target_path)
+        summary["datasets"][name] = {
+            "rows": table.num_rows,
+            "sha256": _sha(target_path),
+        }
+    summary["trade_date"] = day
+    summary["scope_label"] = scope_label
+    (target / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+
+def _make_direct_run(api_data, tmp_path, day):
+    assert api_data.ads_dir is not None
+    assert api_data.parallel_root is not None
+    symbol = "000001.SZ"
+    run_root = tmp_path / "direct-run"
+    run_id = "d" * 32
+    run_dir = run_root / "runs" / run_id
+    ads_dir = run_dir / "ads"
+    _copy_ads_for_day(api_data.ads_dir, ads_dir, day, "OLDER_DAY")
+    (run_root / "run_request.json").write_text(
+        json.dumps({"trade_date": day}), encoding="utf-8"
+    )
+    (run_dir / "run_report.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "trade_date": day,
+                "status": "SUCCESS",
+                "expected_securities": 2,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    source_pipeline = api_data.parallel_root / "shards" / "0000" / "pipeline"
+    source_batch = source_pipeline / "attempts" / symbol / ("a" * 32) / "dwd"
+    folder = Path("attempts") / symbol / ("e" * 32)
+    batch = run_root / folder / "dwd"
+    batch.parent.mkdir(parents=True)
+    shutil.copytree(source_batch, batch)
+    checkpoint_artifacts = {}
+    for subdir in ("dwd", "quarantine"):
+        source_day_dir = batch / subdir / "trade_date=20261030"
+        target_day_dir = batch / subdir / f"trade_date={day}"
+        for source_path in source_day_dir.rglob("*.parquet"):
+            target_path = target_day_dir / source_path.relative_to(source_day_dir)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_path, target_path)
+            checkpoint_key = folder / "dwd" / subdir / target_path.relative_to(batch / subdir)
+            checkpoint_artifacts[checkpoint_key.as_posix()] = _sha(target_path)
+
+    with sqlite3.connect(batch / "state.sqlite3") as conn:
+        conn.execute(
+            "UPDATE tasks SET task_key = replace(task_key, '20261030/', ?) "
+            "WHERE task_key LIKE '20261030/%'",
+            (f"{day}/",),
+        )
+    checkpoint_dir = run_root / "checkpoints"
+    checkpoint_dir.mkdir()
+    (checkpoint_dir / f"{symbol}.json").write_text(
+        json.dumps(
+            {
+                "symbol": symbol,
+                "folder": folder.as_posix(),
+                "artifacts": checkpoint_artifacts,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return ads_dir, run_root
 
 
 @pytest.fixture
@@ -236,6 +331,7 @@ def test_health_openapi_and_missing_configuration():
 
 
 def test_market_and_quality_match_published_ads(client):
+    assert client.get("/api/dates").json()["items"] == ["20261030"]
     params = {"trade_date": "20261030"}
     overview = client.get("/api/market/overview", params=params).json()
     assert overview["items"][0]["quote_raw_records"] == 20
@@ -415,3 +511,90 @@ def test_changed_event_data_is_rejected(client, api_data):
         params={"symbol": "000001.SZ", "trade_date": "20261030", "start": "09:30", "end": "10:00"},
     )
     assert response.status_code == 503
+
+
+def test_multi_day_api_routes_ads_and_events_to_date_specific_roots(api_data, tmp_path):
+    older_ads, direct_run_root = _make_direct_run(api_data, tmp_path, "20261029")
+    client = TestClient(
+        create_app(
+            Settings(
+                days={
+                    "20261030": DaySettings(
+                        ads_dir=api_data.ads_dir,
+                        parallel_root=api_data.parallel_root,
+                    ),
+                    "20261029": DaySettings(
+                        ads_dir=older_ads,
+                        run_root=direct_run_root,
+                    ),
+                }
+            )
+        )
+    )
+
+    assert client.get("/api/dates").json()["items"] == ["20261029", "20261030"]
+    older = client.get(
+        "/api/market/overview", params={"trade_date": "20261029"}
+    ).json()
+    newer = client.get(
+        "/api/market/overview", params={"trade_date": "20261030"}
+    ).json()
+    assert older["scope"]["scope_label"] == "OLDER_DAY"
+    assert newer["scope"]["scope_label"] == "SAMPLE"
+    assert client.get("/api/securities/000001.SZ/dates").json()["items"] == [
+        "20261029",
+        "20261030",
+    ]
+
+    for day in ("20261029", "20261030"):
+        response = client.get(
+            "/api/events/trades",
+            params={
+                "symbol": "000001.SZ",
+                "trade_date": day,
+                "start": "09:30",
+                "end": "10:00",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["items"][0]["trade_price_unit_status"] == "UNVERIFIED"
+
+    unavailable = client.get(
+        "/api/market/overview", params={"trade_date": "20261031"}
+    ).json()
+    assert unavailable["items"] == []
+    assert unavailable["scope"]["scope_interpretation"] == "TRADE_DATE_NOT_CONFIGURED"
+
+
+def test_multi_day_environment_settings_are_validated(monkeypatch, tmp_path):
+    for name in (
+        "ASHARE_API_ADS_DIR",
+        "ASHARE_API_RUN_ROOT",
+        "ASHARE_API_PARALLEL_ROOT",
+        "ASHARE_API_LEGACY_ROOT",
+        "ASHARE_API_DAYS_JSON",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    config = {
+        "20261029": {
+            "ads_dir": str(tmp_path / "older" / "ads"),
+            "run_root": str(tmp_path / "older"),
+        },
+        "20261030": {
+            "ads_dir": str(tmp_path / "newer" / "ads"),
+            "parallel_root": str(tmp_path / "newer"),
+        },
+    }
+    monkeypatch.setenv("ASHARE_API_DAYS_JSON", json.dumps(config))
+    settings = _settings()
+    assert list(settings.days) == ["20261029", "20261030"]
+    assert settings.days["20261029"].run_root == (tmp_path / "older").resolve()
+
+    config["20261029"]["unexpected"] = "value"
+    monkeypatch.setenv("ASHARE_API_DAYS_JSON", json.dumps(config))
+    with pytest.raises(DataError, match="Unknown path settings"):
+        _settings()
+
+    monkeypatch.setenv("ASHARE_API_ADS_DIR", str(tmp_path / "single" / "ads"))
+    with pytest.raises(DataError, match="Use ASHARE_API_DAYS_JSON"):
+        _settings()

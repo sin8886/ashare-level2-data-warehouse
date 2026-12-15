@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from datetime import time
@@ -16,6 +17,7 @@ from pydantic import BaseModel
 
 from ashare_warehouse.api.data import (
     DataError,
+    DaySettings,
     Settings,
     Warehouse,
     parse_date,
@@ -56,8 +58,59 @@ def _settings() -> Settings:
         value = os.environ.get(name)
         return Path(value).expanduser().resolve() if value else None
 
+    raw_days = os.environ.get("ASHARE_API_DAYS_JSON")
+    if raw_days:
+        if path("ASHARE_API_ADS_DIR") or path("ASHARE_API_RUN_ROOT") or path(
+            "ASHARE_API_PARALLEL_ROOT"
+        ):
+            raise DataError("Use ASHARE_API_DAYS_JSON or single-date path settings, not both")
+        try:
+            config = json.loads(raw_days)
+        except json.JSONDecodeError as exc:
+            raise DataError("ASHARE_API_DAYS_JSON must contain valid JSON") from exc
+        if not isinstance(config, dict) or not config:
+            raise DataError("ASHARE_API_DAYS_JSON must be a non-empty date mapping")
+
+        days: dict[str, DaySettings] = {}
+        allowed = {"ads_dir", "run_root", "parallel_root", "legacy_root"}
+
+        def configured_path(
+            value: Any, key: str, day: str, *, required: bool = False
+        ) -> Path | None:
+            if value is None and not required:
+                return None
+            if not isinstance(value, str) or not value.strip():
+                raise DataError(f"Invalid {key} for trade_date {day}")
+            return Path(value).expanduser().resolve()
+
+        for day, paths in config.items():
+            try:
+                parse_date(day)
+            except (TypeError, ValueError) as exc:
+                raise DataError(f"Invalid date key in ASHARE_API_DAYS_JSON: {day!r}") from exc
+            if not isinstance(paths, dict) or "ads_dir" not in paths:
+                raise DataError(f"Each date requires an ads_dir mapping: {day}")
+            if set(paths) - allowed:
+                raise DataError(f"Unknown path settings for trade_date {day}")
+
+            ads_dir = configured_path(paths.get("ads_dir"), "ads_dir", day, required=True)
+            assert ads_dir is not None
+            day_settings = DaySettings(
+                ads_dir=ads_dir,
+                run_root=configured_path(paths.get("run_root"), "run_root", day),
+                parallel_root=configured_path(
+                    paths.get("parallel_root"), "parallel_root", day
+                ),
+                legacy_root=configured_path(paths.get("legacy_root"), "legacy_root", day),
+            )
+            if day_settings.run_root is not None and day_settings.parallel_root is not None:
+                raise DataError(f"Configure only one event root for trade_date {day}")
+            days[day] = day_settings
+        return Settings(days=days, legacy_root=path("ASHARE_API_LEGACY_ROOT"))
+
     return Settings(
         ads_dir=path("ASHARE_API_ADS_DIR"),
+        run_root=path("ASHARE_API_RUN_ROOT"),
         parallel_root=path("ASHARE_API_PARALLEL_ROOT"),
         legacy_root=path("ASHARE_API_LEGACY_ROOT"),
     )
@@ -84,8 +137,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/dates", tags=["market"])
     def dates() -> dict[str, Any]:
-        summary = store.summary()
-        return {"items": [summary["trade_date"]], "scope_label": summary["scope_label"]}
+        days = store.dates()
+        summaries = [store.summary(day) for day in days]
+        labels = {summary["trade_date"]: summary["scope_label"] for summary in summaries}
+        return {
+            "items": days,
+            "scope_label": summaries[0]["scope_label"],
+            "scope_labels": labels,
+        }
 
     @app.get("/api/market/overview", tags=["market"])
     def market_overview(trade_date: str) -> dict[str, Any]:
@@ -97,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 params=(parse_date(trade_date),),
                 order="market",
                 limit=100,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -119,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 params=(parse_date(trade_date),),
                 order=f"market, {column}",
                 limit=3001,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -154,6 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 group="market, topic, input_status",
                 order="market, topic, input_status",
                 limit=100,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -176,6 +238,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 order="symbol",
                 limit=limit + 1,
                 offset=offset,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -193,16 +256,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/securities/{symbol}/dates", tags=["securities"])
     def security_dates(symbol: str) -> dict[str, Any]:
         validate_symbol(symbol)
-        summary = store.summary()
-        day = summary["trade_date"]
-        rows = store.rows(
-            "ads_security_summary",
-            projection="symbol",
-            where="symbol = ? AND trade_date = ?",
-            params=(symbol, parse_date(day)),
-            limit=1,
-        )
-        return {"symbol": symbol, "items": [day] if rows else []}
+        items = []
+        for day in store.dates():
+            rows = store.rows(
+                "ads_security_summary",
+                projection="symbol",
+                where="symbol = ? AND trade_date = ?",
+                params=(symbol, parse_date(day)),
+                limit=1,
+                trade_date=day,
+            )
+            if rows:
+                items.append(day)
+        return {"symbol": symbol, "items": items}
 
     @app.get("/api/securities/{symbol}/detail", tags=["securities"])
     def security_detail(symbol: str, trade_date: str) -> dict[str, Any]:
@@ -214,6 +280,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 where="symbol = ? AND trade_date = ?",
                 params=(symbol, parse_date(trade_date)),
                 limit=2,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -238,6 +305,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 params=(symbol, parse_date(trade_date)),
                 order="topic",
                 limit=4,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []
@@ -274,6 +342,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     params=(symbol, parse_date(trade_date), start, end),
                     order=order,
                     limit=limit + 1,
+                    trade_date=trade_date,
                 )
                 if scope["available"]
                 else []
@@ -304,6 +373,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 where="symbol = ? AND trade_date = ?",
                 params=(symbol, parse_date(trade_date)),
                 limit=1,
+                trade_date=trade_date,
             )
             if scope["available"]
             else []

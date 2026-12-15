@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
@@ -85,17 +86,84 @@ def _file_signature(path: Path) -> tuple[int, int, int]:
 
 
 @dataclass(frozen=True)
-class Settings:
-    ads_dir: Path | None = None
+class DaySettings:
+    ads_dir: Path
+    run_root: Path | None = None
     parallel_root: Path | None = None
     legacy_root: Path | None = None
+
+
+@dataclass(frozen=True)
+class Settings:
+    ads_dir: Path | None = None
+    run_root: Path | None = None
+    parallel_root: Path | None = None
+    legacy_root: Path | None = None
+    days: Mapping[str, DaySettings] | None = None
 
 
 class Warehouse:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self._days = dict(settings.days or {})
+        if settings.days is not None and not self._days:
+            raise DataError("Multi-date configuration must contain at least one date")
+        if self._days and any(
+            path is not None
+            for path in (settings.ads_dir, settings.run_root, settings.parallel_root)
+        ):
+            raise DataError("Configure either days or single-date paths, not both")
+        for day, config in self._days.items():
+            if not isinstance(day, str):
+                raise DataError(f"Invalid configured trade date: {day!r}")
+            try:
+                parse_date(day)
+            except ValueError as exc:
+                raise DataError(f"Invalid configured trade date: {day!r}") from exc
+            if (
+                not isinstance(config, DaySettings)
+                or not isinstance(config.ads_dir, Path)
+                or any(
+                    path is not None and not isinstance(path, Path)
+                    for path in (config.run_root, config.parallel_root, config.legacy_root)
+                )
+                or (config.run_root is not None and config.parallel_root is not None)
+            ):
+                raise DataError(f"Invalid paths for configured trade date: {day}")
+        if settings.run_root is not None and settings.parallel_root is not None:
+            raise DataError("Configure either a run root or a parallel root, not both")
 
-    def summary(self) -> dict[str, Any]:
+    def _day_store(self, day: str) -> Warehouse | None:
+        config = self._days.get(day)
+        if config is None:
+            return None
+        return Warehouse(
+            Settings(
+                ads_dir=config.ads_dir,
+                run_root=config.run_root,
+                parallel_root=config.parallel_root,
+                legacy_root=config.legacy_root or self.settings.legacy_root,
+            )
+        )
+
+    def dates(self) -> list[str]:
+        if not self._days:
+            return [self.summary()["trade_date"]]
+        dates = sorted(self._days, key=parse_date)
+        for day in dates:
+            summary = self.summary(day)
+            if summary["trade_date"] != day:
+                raise DataError(f"ADS summary date does not match configured date: {day}")
+        return dates
+
+    def summary(self, day: str | None = None) -> dict[str, Any]:
+        if self._days:
+            if day is None:
+                raise DataError("trade_date is required for multi-date ADS configuration")
+            store = self._day_store(day)
+            if store is None:
+                raise DataError(f"No ADS directory is configured for trade_date {day}")
+            return store.summary()
         if self.settings.ads_dir is None:
             raise DataError("ASHARE_API_ADS_DIR is not configured")
         path = self.settings.ads_dir / "summary.json"
@@ -116,7 +184,19 @@ class Warehouse:
 
     def scope(self, day: str) -> dict[str, Any]:
         requested = parse_date(day)
-        summary = self.summary()
+        if self._days:
+            store = self._day_store(day)
+            if store is None:
+                return {
+                    "trade_date": day,
+                    "available": False,
+                    "scope_label": "UNAVAILABLE",
+                    "scope_interpretation": "TRADE_DATE_NOT_CONFIGURED",
+                    "integrity": "ADS_SUMMARY_AND_PARQUET_METADATA_ONLY",
+                }
+            summary = store.summary()
+        else:
+            summary = self.summary()
         return {
             "trade_date": day,
             "available": requested == parse_date(summary["trade_date"]),
@@ -136,7 +216,24 @@ class Warehouse:
         order: str = "",
         limit: int,
         offset: int = 0,
+        trade_date: str | None = None,
     ) -> list[dict[str, Any]]:
+        if self._days:
+            if trade_date is None:
+                raise DataError("trade_date is required for multi-date ADS queries")
+            store = self._day_store(trade_date)
+            if store is None:
+                raise DataError(f"No ADS directory is configured for trade_date {trade_date}")
+            return store.rows(
+                dataset,
+                projection=projection,
+                where=where,
+                params=params,
+                group=group,
+                order=order,
+                limit=limit,
+                offset=offset,
+            )
         if dataset not in _DATASETS or self.settings.ads_dir is None:
             raise DataError("Dataset is not configured")
         summary_path = self.settings.ads_dir / "summary.json"
@@ -186,67 +283,111 @@ class Warehouse:
         limit: int,
         after: int,
     ) -> dict[str, Any]:
-        if self.settings.parallel_root is None:
-            raise DataError("ASHARE_API_PARALLEL_ROOT is not configured")
-        root = self.settings.parallel_root.resolve()
+        if self._days:
+            store = self._day_store(day)
+            if store is None:
+                raise DataError(f"No ADS directory is configured for trade_date {day}")
+            return store.events(
+                symbol=symbol,
+                day=day,
+                kind=kind,
+                start=start,
+                end=end,
+                limit=limit,
+                after=after,
+            )
         if self.settings.ads_dir is None:
             raise DataError("ASHARE_API_ADS_DIR is not configured")
         ads = self.settings.ads_dir.resolve()
-        try:
-            parts = ads.relative_to(root).parts
-        except ValueError as exc:
-            raise DataError("ADS directory does not belong to the configured parallel run") from exc
-        if (
-            len(parts) != 3
-            or parts[0] != "runs"
-            or parts[2] != "ads"
-            or not re.fullmatch(r"[a-f0-9]{32}", parts[1])
-        ):
-            raise DataError("ADS directory does not belong to the configured parallel run")
-        report_path = ads.parent / "run_report.json"
-        request_path = root / "parallel_request.json"
-        report_sig = _file_signature(report_path)
-        request_sig = _file_signature(request_path)
-        report = _read_object(report_path)
-        request = _read_object(request_path)
         summary = self.summary()
-        if (
-            report.get("run_id") != parts[1]
-            or report.get("status") != "SUCCESS"
-            or report.get("trade_date") != day
-            or report.get("expected_securities") != summary.get("expected_securities")
-        ):
-            raise DataError("ADS and parallel run report do not match")
-        legacy = request.get("legacy_symbols")
-        chunks = request.get("chunks")
-        if (
-            not isinstance(legacy, list)
-            or not isinstance(chunks, list)
-            or any(not isinstance(chunk, list) for chunk in chunks)
-        ):
-            raise DataError("Invalid parallel request")
-        symbols = [*legacy, *(value for chunk in chunks for value in chunk)]
-        if (
-            any(not isinstance(value, str) or not _SYMBOL.fullmatch(value) for value in symbols)
-            or len(symbols) != len(set(symbols))
-            or len(symbols) != report.get("expected_securities")
-            or len(legacy) != report.get("legacy_securities")
-            or len(chunks) != report.get("shards")
-        ):
-            raise DataError("Parallel security scope does not match the run report")
-        matches: list[Path] = []
-        if symbol in legacy:
-            if self.settings.legacy_root is None:
-                raise DataError("ASHARE_API_LEGACY_ROOT is required for this security")
-            matches.append(self.settings.legacy_root.resolve())
-        for index, chunk in enumerate(chunks):
-            if symbol in chunk:
-                matches.append(root / "shards" / f"{index:04d}" / "pipeline")
-        if not matches:
-            raise DataError("Security is missing from the parallel request")
-        if len(matches) != 1:
-            raise DataError("Security appears in multiple pipeline shards")
-        pipeline = matches[0]
+        if self.settings.run_root is not None:
+            root = self.settings.run_root.resolve()
+            try:
+                parts = ads.relative_to(root).parts
+            except ValueError as exc:
+                raise DataError("ADS directory does not belong to the configured run") from exc
+            if (
+                len(parts) != 3
+                or parts[0] != "runs"
+                or parts[2] != "ads"
+                or not re.fullmatch(r"[a-f0-9]{32}", parts[1])
+            ):
+                raise DataError("ADS directory does not belong to the configured run")
+            report_path = ads.parent / "run_report.json"
+            request_path = root / "run_request.json"
+            report_sig = _file_signature(report_path)
+            request_sig = _file_signature(request_path)
+            report = _read_object(report_path)
+            request = _read_object(request_path)
+            if (
+                report.get("run_id") != parts[1]
+                or report.get("status") != "SUCCESS"
+                or report.get("trade_date") != day
+                or report.get("expected_securities") != summary.get("expected_securities")
+                or request.get("trade_date") != day
+            ):
+                raise DataError("ADS and run metadata do not match")
+            pipeline = root
+        elif self.settings.parallel_root is not None:
+            root = self.settings.parallel_root.resolve()
+            try:
+                parts = ads.relative_to(root).parts
+            except ValueError as exc:
+                raise DataError(
+                    "ADS directory does not belong to the configured parallel run"
+                ) from exc
+            if (
+                len(parts) != 3
+                or parts[0] != "runs"
+                or parts[2] != "ads"
+                or not re.fullmatch(r"[a-f0-9]{32}", parts[1])
+            ):
+                raise DataError("ADS directory does not belong to the configured parallel run")
+            report_path = ads.parent / "run_report.json"
+            request_path = root / "parallel_request.json"
+            report_sig = _file_signature(report_path)
+            request_sig = _file_signature(request_path)
+            report = _read_object(report_path)
+            request = _read_object(request_path)
+            if (
+                report.get("run_id") != parts[1]
+                or report.get("status") != "SUCCESS"
+                or report.get("trade_date") != day
+                or report.get("expected_securities") != summary.get("expected_securities")
+            ):
+                raise DataError("ADS and parallel run report do not match")
+            legacy = request.get("legacy_symbols")
+            chunks = request.get("chunks")
+            if (
+                not isinstance(legacy, list)
+                or not isinstance(chunks, list)
+                or any(not isinstance(chunk, list) for chunk in chunks)
+            ):
+                raise DataError("Invalid parallel request")
+            symbols = [*legacy, *(value for chunk in chunks for value in chunk)]
+            if (
+                any(not isinstance(value, str) or not _SYMBOL.fullmatch(value) for value in symbols)
+                or len(symbols) != len(set(symbols))
+                or len(symbols) != report.get("expected_securities")
+                or len(legacy) != report.get("legacy_securities")
+                or len(chunks) != report.get("shards")
+            ):
+                raise DataError("Parallel security scope does not match the run report")
+            matches: list[Path] = []
+            if symbol in legacy:
+                if self.settings.legacy_root is None:
+                    raise DataError("ASHARE_API_LEGACY_ROOT is required for this security")
+                matches.append(self.settings.legacy_root.resolve())
+            for index, chunk in enumerate(chunks):
+                if symbol in chunk:
+                    matches.append(root / "shards" / f"{index:04d}" / "pipeline")
+            if not matches:
+                raise DataError("Security is missing from the parallel request")
+            if len(matches) != 1:
+                raise DataError("Security appears in multiple pipeline shards")
+            pipeline = matches[0]
+        else:
+            raise DataError("No run root is configured for event queries")
         checkpoint_path = pipeline / "checkpoints" / f"{symbol}.json"
         checkpoint_sig = _file_signature(checkpoint_path)
         checkpoint = _read_object(checkpoint_path)
