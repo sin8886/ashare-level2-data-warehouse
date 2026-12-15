@@ -5,6 +5,7 @@ from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from ashare_warehouse.api.data import Settings
 from ashare_warehouse.api.main import create_app
+from ashare_warehouse.query import duckdb_client as duckdb_client_module
 
 
 def _sha(path):
@@ -370,6 +372,34 @@ def test_order_events_preserve_raw_values(client):
     assert row["order_price_raw"] == "10000"
     assert row["order_price_unit_status"] == "UNVERIFIED"
     assert row["event_semantics_status"] == "UNVERIFIED"
+
+
+def test_event_connection_failure_is_reported_and_retry_succeeds(client, monkeypatch):
+    original_connect = duckdb_client_module.duckdb.connect
+    connections = 0
+
+    def fail_connect(*args, **kwargs):
+        nonlocal connections
+        connections += 1
+        if connections == 2:
+            raise duckdb.IOException("simulated connection failure")
+        return original_connect(*args, **kwargs)
+
+    params = {
+        "symbol": "000001.SZ",
+        "trade_date": "20261030",
+        "start": "09:30",
+        "end": "10:00",
+    }
+    with monkeypatch.context() as patcher:
+        patcher.setattr(duckdb_client_module.duckdb, "connect", fail_connect)
+        failed = client.get("/api/events/trades", params=params)
+
+    assert failed.status_code == 503
+    assert failed.json()["error"] == "DATA_UNAVAILABLE"
+    assert "simulated connection failure" in failed.json()["detail"]
+    retried = client.get("/api/events/trades", params=params)
+    assert retried.status_code == 200
 
 
 def test_changed_event_data_is_rejected(client, api_data):

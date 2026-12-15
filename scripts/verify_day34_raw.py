@@ -232,7 +232,7 @@ def _verify_raw_locked(
                 continue
             if len(raw) != len(target_names):
                 raise VerificationError(f"CSV field count differs at record {ordinal}")
-            expected = dict(zip(target_names, raw))
+            expected = dict(zip(target_names, raw, strict=True))
             dwd_row = dwd_rows[ordinal]
             if ods_rows[ordinal] != expected or any(
                 dwd_row[name] != expected[name] for name in target_names
@@ -383,7 +383,12 @@ def main() -> int:
         print(f"status=MATCHED sampled={len(result['sampled_rows'])} output={args.output}")
         return 0
     except (
-        VerificationError, OSError, sqlite3.Error, json.JSONDecodeError, csv.Error, yaml.YAMLError
+        VerificationError,
+        OSError,
+        sqlite3.Error,
+        json.JSONDecodeError,
+        csv.Error,
+        yaml.YAMLError,
     ) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1

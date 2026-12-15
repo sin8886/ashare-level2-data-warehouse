@@ -1,109 +1,198 @@
-# A 股 Level-2 数据仓库
+# A 股 Level-2 数据仓库与微观市场分析平台
 
-## 单日运行追溯
+## 项目简介
 
-Day 36 使用 `scripts/capture_day36.py` 将历史并行请求、版本指纹、运行报告、
-Day 35 质量摘要、Day 34 抽样报告和 Day 33 查询样本记录到独立 JSON。脚本校验
-所用证据及其关联，不重跑数据处理，也不会覆盖已有输出或历史批次。
+这是一个面向 A 股 Level-2 历史数据的离线数仓与微观市场分析项目。它将用户准备的
+行情快照、逐笔成交和逐笔委托 CSV，转换为可追溯、可审计的 Parquet 数据，并提供分析
+数据集、只读查询 API 和可选的 Web 前端；项目不提供实时行情服务或交易建议。
 
-例如，在具有相关本地数据的 WSL 环境中，从仓库根目录执行：
+项目重点是数据可靠性和语义边界，而不是只生成指标：
 
-```bash
-BASE=$(mktemp -d data/day36_XXXXXXXX)
-.venv/bin/python -B scripts/capture_day36.py \
-  --parallel-root data/day31_parallel_full_20261213 \
-  --run-id a09b73fbac544c1fabd9a608d9293fac \
-  --manifest reports/manifest/file_manifest.csv \
-  --baseline reports/row_count_summary.csv \
-  --quality-dir data/day35_quality_XhEZsFPP/result \
-  --sample-dir data/day34_sample_Kdq3mlJR \
-  --benchmark-dir data/day33_duckdb_vWoJ4neh \
-  --output "$BASE/state.json"
+- **分层加工**：通过 ODS、DWD、DWS、ADS 分层，将原始接入、标准化、主题指标和应用数据分开。
+- **来源可追溯**：保留原始字段与来源值，并记录文件、哈希、行号和批次等信息。
+- **质量与恢复**：对不合规数据进行审计/隔离，支持文件级幂等处理和失败恢复。
+- **谨慎处理市场语义**：价格、数量、金额单位及事件含义分别验证；未验证的价格单位不参与依赖它的核心指标。
+
+主要技术包括 Python、PyArrow/Parquet、DuckDB 和 FastAPI，前端为可选的 React/Vite
+应用。项目的数据处理范围由 Manifest 明确限定；一次全 Manifest 成功不代表权威的
+全市场覆盖，具体已验证范围和限制见下文及 [Day 50 项目复盘](docs/day50_retrospective.md)。
+
+## 数据流程
+
+```text
+原始 CSV
+  -> Manifest / 行数基线
+  -> ODS（原始字段与来源血缘）
+  -> DWD（标准化数据 + 隔离数据）
+  -> DWS（行情、成交、委托、市场指标）
+  -> ADS（应用数据集）
+  -> FastAPI / 可选前端
 ```
 
-输入和输出中的 `data/` 及本地 Manifest 默认不纳入 Git。迁移或复现时需单独
-保管这些文件及其对应的历史代码和依赖；历史请求未记录 Git 提交号，不能把
-当前 HEAD 当作历史运行版本。历史运行的版本校验严格，当前代码或配置变化后
-不能直接恢复旧批次；新运行应使用新的输出目录。
+本仓库不包含全市场原始数据或运行产物。Manifest 只说明一次运行选择的文件范围，
+不证明其覆盖整个市场。
 
-## 已知限制
+## 环境准备
 
-- Manifest 界定的是本次输入范围，不证明覆盖全市场。
-- 未验证的价格、数量、金额单位及事件语义不能用于依赖这些语义的核心指标。
-- 失败文件数量未统一采集，未知不等于零。
-- 抽样核验和查询性能仅适用于所记录的样本；捕获状态时不重新核验样本底层数据，
-  也不重算其他大型 ADS 的哈希。
+完整流水线已在 WSL2 Ubuntu 上验证；建议使用 Linux/WSL2，而不是未经验证的
+Windows 原生环境。
 
-运行细节见 [Day 31 流水线说明](docs/day31_pipeline.md)、
-[Day 34 抽样说明](docs/day34_sampling.md)和 [DuckDB 查询说明](docs/duckdb_query.md)。
+- Python：`>=3.12,<3.13`；性能实测环境为 Python 3.12.3。
+- 依赖：PyArrow、DuckDB、PyYAML、FastAPI 和 Uvicorn；具体约束见
+  [pyproject.toml](pyproject.toml)。
+- 可选前端：Node.js 20 或更新版本。
 
-## 本地 API 与前端（Day 37–44）
-
-需要 Python 3.12、Node.js 20 或更新版本，以及已完成发布的本地 ADS。安装依赖并启动
-只监听本机的 API，例如：
+在仓库根目录创建环境并安装项目及开发工具：
 
 ```bash
+python3.12 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
-export ASHARE_API_ADS_DIR="$PWD/data/day31_parallel_full_20261213/runs/a09b73fbac544c1fabd9a608d9293fac/ads"
-export ASHARE_API_PARALLEL_ROOT="$PWD/data/day31_parallel_full_20261213"
-export ASHARE_API_LEGACY_ROOT="$PWD/data/day31_full_20261213"
-.venv/bin/python -m uvicorn ashare_warehouse.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-另开终端启动前端：
+## 输入数据与 Manifest
+
+`DATA_ROOT` 应是一个以 `YYYYMMDD` 命名的交易日目录，下面按证券代码分目录，
+每只证券包含 `行情.csv`、`逐笔成交.csv` 和 `逐笔委托.csv`。默认 CSV 编码为
+GB18030。数据应由用户自行准备；原始数据和生成的运行目录不要纳入 Git。
+
+以下示例先生成文件清单、核对 CSV 表头，再流式统计行数。请把 `DATA_ROOT` 替换为
+实际目录。行数统计会读取清单中的所有 CSV，数据量较大时可能耗时很久。
+
+```bash
+TRADE_DATE=20261029
+DATA_ROOT="/path/to/${TRADE_DATE}"
+MANIFEST_DIR="reports/manifest_${TRADE_DATE}"
+BASELINE_DIR="reports/baseline_${TRADE_DATE}"
+
+.venv/bin/python -B scripts/audit/build_manifest.py \
+  --data-root "$DATA_ROOT" \
+  --output-dir "$MANIFEST_DIR"
+
+.venv/bin/python -B scripts/audit/audit_source_headers.py \
+  --data-root "$DATA_ROOT" \
+  --manifest "$MANIFEST_DIR/file_manifest.csv" \
+  --output "$MANIFEST_DIR/source_header_audit.json"
+
+.venv/bin/python -B scripts/audit/count_rows.py \
+  --data-root "$DATA_ROOT" \
+  --manifest "$MANIFEST_DIR/file_manifest.csv" \
+  --encoding gb18030 \
+  --output "$BASELINE_DIR/source_row_count.csv"
+```
+
+Manifest 工具默认拒绝覆盖已有结果；如需重做，请选用新的输出目录，并先检查旧报告。
+确认表头审计通过、行数统计没有失败后，再运行处理流水线。
+
+## 端到端小样本
+
+先以 Manifest 顺序中的一只证券验证 ODS、DWD、质量审计、DWS 和 ADS。输出目录必须
+不存在；时间戳用于避免意外覆盖：
+
+```bash
+OUTPUT="data/day_sample_${TRADE_DATE}_$(date +%Y%m%d_%H%M%S)"
+
+.venv/bin/python -B scripts/run_day31.py \
+  --data-root "$DATA_ROOT" \
+  --manifest "$MANIFEST_DIR/file_manifest.csv" \
+  --baseline "$BASELINE_DIR/source_row_count.csv" \
+  --output "$OUTPUT" \
+  --limit-securities 1
+```
+
+成功后，运行报告位于 `$OUTPUT/runs/<RUN_ID>/run_report.json`，ADS 位于
+`$OUTPUT/runs/<RUN_ID>/ads/`。只有样本验证通过并评估资源后，才考虑以 `--all`
+处理 Manifest 全部证券。Day 46 的一次实测处理了 7,696 只证券和 540,424,211 行，
+耗时约 11.88 小时、输出约 31.23 GiB；这只是当时 WSL2 环境与该 Manifest 的记录，
+不能作为其他数据或机器的耗时、容量保证。详见
+[Day 48 性能报告](docs/day48_performance.md)。
+
+需要复用已经完成的 ODS 时，可在 `run_day31.py` 命令中增加 `--ods-root <ODS目录>`；
+该模式会校验源文件哈希，不会重新转换 ODS。中断后仅在确认进程已退出、输入与代码
+配置均未改变时，才可对同一输出目录使用 `--resume`。恢复规则见
+[Day 31 流水线说明](docs/day31_pipeline.md)。
+
+若只需独立接入某交易日 ODS，可使用 `scripts/run_ods_incremental.py`；它要求新的
+输出根目录，且恢复必须使用完全相同的请求。详见 [Day 46 流程说明](docs/day46_pipeline.md)。
+
+## 启动只读 API
+
+将 `<RUN_ID>` 替换为成功运行目录名。API 默认只监听本机；不提供身份认证，不要暴露
+到公网。
+
+```bash
+export ASHARE_API_ADS_DIR="$OUTPUT/runs/<RUN_ID>/ads"
+.venv/bin/python -m uvicorn ashare_warehouse.api.main:app \
+  --host 127.0.0.1 --port 8000
+```
+
+另开终端检查健康状态并访问接口文档：
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+```
+
+交互式 API 文档位于 `http://127.0.0.1:8000/docs`。逐笔事件接口还需要配置对应的
+`ASHARE_API_PARALLEL_ROOT`；旧批次数据可能还需要 `ASHARE_API_LEGACY_ROOT`。接口包括
+市场与质量概览、市场时间序列、证券代码搜索、证券详情、证券指标和逐笔事件查询。日期参数使用
+`YYYYMMDD`；逐笔请求须指定证券、日期和起止时间，时间区间左闭右开，使用来源序号游标
+分页，每页最多 999 行。逐笔响应保留原始值并包含隔离行，价格单位或事件意义未验证时
+会保留相应状态，不能直接视为已确认业务事实。
+
+### 可选前端
+
+API 已启动后，在另一个终端运行：
 
 ```bash
 cd frontend
-export PATH="$HOME/.local/node-v22.24.0-linux-x64/bin:$PATH"
-node -v
 npm install
 npm run dev
 ```
 
-如果 Node.js 安装在其他路径，请将 PATH 设置为实际安装目录。访问 Vite 显示的本地地址。
-健康检查为 `/health`，交互式接口文档为 `/docs`。
-前端开发服务器和预览服务器将 `/api` 代理到 `127.0.0.1:8000`。API 不提供身份认证，
-不要直接暴露到公网。
+使用 Vite 输出的本机地址。前端开发服务器将 `/api` 请求代理到本机 API。
 
-接口读取配置指定的单个 ADS 完成目录，不自动选择历史批次，也不处理原始 CSV。
-支持市场与质量概览、市场分钟/小时序列、按代码分页搜索、证券详情、证券分主题质量与可用日期、
-有界行情指标和逐笔记录。日期格式为 `YYYYMMDD`，时间区间左闭右开；逐笔请求
-必须指定证券、日期和起止时间，使用 `after` 来源序号游标分页，单页最多 999 行。
-逐笔结果包含隔离行和未验证的原始值，响应中会明确标注，不能当作确认成交或已验证价格。
+## 测试与性能复现
 
-ADS 查询检查完成摘要和 Parquet 元数据行数，并检测查询期间文件变化；不会为每次
-请求重算大型 ADS 的完整哈希。逐笔查询仅访问该证券的已完成检查点，并校验对应
-DWD 和隔离文件的哈希。逐笔功能要求 ADS 属于配置的并行运行目录；旧批次证券还需要
-显式配置 `ASHARE_API_LEGACY_ROOT`。指标的单位、状态及 null 原样来自 ADS；盘口卡片
-是汇总指标而不是逐档盘口。证券搜索仅支持代码，不推断证券名称。响应注明截断时应
-缩小时间范围。
-
-建议验证命令：
+在仓库根目录运行单元测试和静态检查：
 
 ```bash
-.venv/bin/python -B -m pytest -q tests/unit/test_api.py tests/unit/test_duckdb_client.py
-cd frontend && npm run build
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check .
 ```
 
-## 第二交易日 ODS（Day 45）
+Day 47 的故障注入覆盖损坏/缺失文件、schema 漂移、中断恢复和数据库连接失败，
+详见 [故障恢复验证](docs/day47_fault_recovery.md)。API 与 DWD 查询的性能命令及
+测量口径见 [性能验证报告](docs/day48_performance.md)。
 
-`scripts/run_ods_incremental.py` 要求使用一个全新的输出根目录。启动前会核对
-Manifest、摘要、异常清单，并只读取每个源 CSV 的首条表头记录；表头全部匹配后，
-才会开始按证券顺序流式转换。原始 CSV 保持只读，ODS 路径按日期和数据集分区，
-既有 ODS 文件不会覆盖。输入、映射或运行配置变化后应使用新的输出目录。
+## 发布与复盘状态
 
-对 `20261029` 执行全量 ODS（约 43.8 GiB 输入）：
+Day 49 的新环境安装和单证券核心流程已验证。Day 50 的回归结果、已知限制及
+发布标签状态见 [Day 50 项目复盘](docs/day50_retrospective.md)。当前没有生成
+`v1.0` 标签；前端构建尚未验证，发布检查仍未全部通过。
 
-```bash
-.venv/bin/python -B scripts/run_ods_incremental.py \
-  --data-root /mnt/d/WeGame/202610/20261029/20261029 \
-  --manifest reports/manifest_20261029/file_manifest.csv \
-  --output-root data/day45_ods_20261029 \
-  --batch-id day45-20261029
-```
+## 数据语义与重要限制
 
-完整运行可能耗时较长；每 100 个文件输出一次进度，最终摘要保存在
-`data/day45_ods_20261029/runs/`。只有原始请求、Manifest、映射和运行配置完全一致时，
-才可对同一输出目录显式追加 `--resume`。进程确认已停止后，若状态库仍有
-`PROCESSING` 任务，才可额外追加 `--recover-interrupted`；若中断时 Parquet 已发布，
-程序会拒绝自动处理该文件，需先人工检查，不能删除或覆盖数据后盲目重跑。
+- ODS 保留来源字段和值，物理字段按字符串保存，并记录来源文件、哈希、证券、日期、
+  数据类型及批次元数据；原始 CSV 不被修改。
+- 价格、数量、金额单位和事件语义必须分别依据配置及证据验证。未验证值不得进入依赖
+  这些业务语义的核心指标；不能把某些证券样本中的 `/1000` 推广到其他字段或证券。
+- `10000`、`2748800` 等特殊价格保持未解释状态；数量单位不能借用价格单位。
+- 缺失值或未验证指标不以零填充。隔离行、未分桶行和未知事件状态需按各主题文档理解。
+- `ALL_MANIFEST_SECURITIES` 表示完成了指定 Manifest 范围，不等于权威的全市场覆盖。
+- 最近一次 20261029 全量处理报告包含 1,121 条隔离行和 1,121 项审计违规；运行状态
+  成功并不代表这些数据质量问题已解决。
+
+## 数据字典与设计文档
+
+- 字段映射：[field_mapping.yaml](configs/schema/field_mapping.yaml)
+- 价格单位准入配置：[price_profiles.yaml](configs/schema/price_profiles.yaml)
+- ODS 存储结构与血缘：[storage_layout.md](docs/storage_layout.md)
+- DWD 行情、成交、委托与质量：[dwd_quotes.md](docs/dwd_quotes.md)、
+  [dwd_trades.md](docs/dwd_trades.md)、[dwd_orders.md](docs/dwd_orders.md)、
+  [dwd_quality.md](docs/dwd_quality.md)
+- 行情、成交、委托与市场指标口径：[quote_metrics.md](docs/quote_metrics.md)、
+  [trade_metrics.md](docs/trade_metrics.md)、[order_metrics.md](docs/order_metrics.md)、
+  [market_metrics.md](docs/market_metrics.md)、[ads.md](docs/ads.md)
+- 查询与运行流程：[duckdb_query.md](docs/duckdb_query.md)、
+  [Day 31 流水线](docs/day31_pipeline.md)、[Day 46 流程](docs/day46_pipeline.md)
+- 阶段证据：[Day 47 故障恢复](docs/day47_fault_recovery.md)、
+  [Day 48 性能验证](docs/day48_performance.md)

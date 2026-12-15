@@ -542,6 +542,8 @@ def _run_locked(args: argparse.Namespace) -> int:
                             str(manifest_part),
                             "--data-root",
                             str(data_root),
+                            "--trade-date",
+                            day,
                             "--output-root",
                             str(ods),
                             "--batch-id",

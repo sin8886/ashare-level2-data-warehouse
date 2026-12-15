@@ -103,6 +103,10 @@ def build_parser() -> argparse.ArgumentParser:
         default="1.0.0",
         help="ODS schema version.",
     )
+    parser.add_argument(
+        "--trade-date",
+        help="Override the trade date configured in the field mapping.",
+    )
     return parser
 
 
@@ -298,6 +302,7 @@ def run_batch(args: argparse.Namespace) -> int:
         ods_schema = load_ods_schema(
             args.mapping,
             schema_version=args.schema_version,
+            trade_date=args.trade_date,
         )
 
         if not args.batch_id.strip():

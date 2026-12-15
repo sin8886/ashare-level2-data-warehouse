@@ -155,7 +155,12 @@ def test_quarantine_retains_unchecked_fields_and_violation_order(tmp_path, rules
     output = tmp_path / "quarantine" / "bad.parquet"
     summary = write_quarantine(source, output, rules=rules, batch_size=batch_size)
     rows = pq.ParquetFile(output).read().to_pylist()
-    assert (summary.input_rows, summary.valid_rows, summary.quarantined_rows, summary.violations) == (
+    assert (
+        summary.input_rows,
+        summary.valid_rows,
+        summary.quarantined_rows,
+        summary.violations,
+    ) == (
         4,
         2,
         2,

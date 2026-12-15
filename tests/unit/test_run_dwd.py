@@ -5,6 +5,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -203,6 +204,35 @@ def test_ods_metadata_must_match_manifest_security(batch):
     assert summary["success"] == 2 and summary["failed"] == 1
     assert "security_code does not match manifest" in summary["failures"][0]["error"]
     output = batch.output_root / "dwd" / "trade_date=20261030" / "tick_trade" / "000001.SZ.parquet"
+    assert not output.exists()
+
+
+def test_ods_physical_schema_change_is_localized_and_rejected(batch):
+    source = batch.ods_root / "trade_date=20261030" / "market_snapshot" / "000001.SZ.parquet"
+    original = pq.ParquetFile(source)
+    data = original.read()
+    price_index = data.schema.get_field_index("last_price_raw")
+    changed_data = data.set_column(
+        price_index,
+        "last_price_raw",
+        data.column(price_index).cast(pa.string()),
+    )
+    metadata = {
+        key.decode(): value.decode()
+        for key, value in original.metadata.metadata.items()
+        if key.startswith(b"ods.")
+    }
+    with pq.ParquetWriter(source, changed_data.schema) as writer:
+        writer.write_table(changed_data)
+        writer.add_key_value_metadata(metadata)
+
+    assert run_dwd.run_batch(batch) == 1
+    summary = last_summary(batch)
+    assert summary["success"] == 2 and summary["failed"] == 1
+    assert "ODS schema does not match the configured schema" in summary["failures"][0]["error"]
+    output = (
+        batch.output_root / "dwd" / "trade_date=20261030" / "market_snapshot" / "000001.SZ.parquet"
+    )
     assert not output.exists()
 
 

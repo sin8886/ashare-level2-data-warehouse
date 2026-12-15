@@ -9,11 +9,12 @@ import re
 import sqlite3
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from contextlib import closing
 from datetime import datetime, time
 from itertools import zip_longest
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import pyarrow.parquet as pq
 import yaml
@@ -75,8 +76,11 @@ def _recompute_minutes(
 
 
 def _verify_minutes(
-    counts: dict[time, Counter[str]], metrics: Iterator[dict[str, Any]], kind: str,
-    symbol: str, day: str,
+    counts: dict[time, Counter[str]],
+    metrics: Iterator[dict[str, Any]],
+    kind: str,
+    symbol: str,
+    day: str,
 ) -> int:
     seen: set[time] = set()
     expected_date = datetime.strptime(day, "%Y%m%d").date()
@@ -92,7 +96,9 @@ def _verify_minutes(
         seen.add(minute)
         value = counts[minute]
         eligible, quarantined, invalid = (
-            value["eligible"], value["quarantined"], value["invalid_identity"]
+            value["eligible"],
+            value["quarantined"],
+            value["invalid_identity"],
         )
         expected: dict[str, Any] = {
             "raw_record_count": eligible + quarantined + invalid,
@@ -146,14 +152,30 @@ def _verify_quotes(
 ) -> int:
     expected_date = datetime.strptime(day, "%Y%m%d").date()
     lineage = (
-        "symbol", "market", "trade_date_standard", "event_time", "time_parse_status",
-        "identity_status", "source_file_id", "source_file_path", "source_sha256",
-        "source_row_number", "source_row_number_status", "source_record_ordinal",
-        "ingestion_batch_id", "price_profile_version",
+        "symbol",
+        "market",
+        "trade_date_standard",
+        "event_time",
+        "time_parse_status",
+        "identity_status",
+        "source_file_id",
+        "source_file_path",
+        "source_sha256",
+        "source_row_number",
+        "source_row_number_status",
+        "source_record_ordinal",
+        "ingestion_batch_id",
+        "price_profile_version",
     )
     metrics = (
-        "best_bid", "best_ask", "spread", "mid_price", "relative_spread",
-        "bid_depth", "ask_depth", "depth_imbalance",
+        "best_bid",
+        "best_ask",
+        "spread",
+        "mid_price",
+        "relative_spread",
+        "bid_depth",
+        "ask_depth",
+        "depth_imbalance",
     )
     required = (
         set(lineage)
@@ -215,9 +237,7 @@ def _verify_quotes(
 def _verify_metrics_locked(
     pipeline_root: Path, config_root: Path, symbol: str, day: str
 ) -> dict[str, Any]:
-    if not re.fullmatch(r"[0-9]{6}\.[A-Z]{2,8}", symbol) or not re.fullmatch(
-        r"[0-9]{8}", day
-    ):
+    if not re.fullmatch(r"[0-9]{6}\.[A-Z]{2,8}", symbol) or not re.fullmatch(r"[0-9]{8}", day):
         raise VerificationError("Invalid security or date")
     try:
         datetime.strptime(day, "%Y%m%d")
@@ -322,15 +342,30 @@ def _verify_metrics_locked(
         raise VerificationError("Quote DWS provenance differs")
     rejected = rejected_rows(quarantine, source_id, kind)
     columns = [
-        "symbol", "market", "trade_date_standard", "event_time", "time_parse_status",
-        "identity_status", "source_file_id", "source_file_path", "source_sha256",
-        "source_row_number", "source_row_number_status", "source_record_ordinal",
-        "ingestion_batch_id", "price_profile_version",
+        "symbol",
+        "market",
+        "trade_date_standard",
+        "event_time",
+        "time_parse_status",
+        "identity_status",
+        "source_file_id",
+        "source_file_path",
+        "source_sha256",
+        "source_row_number",
+        "source_row_number_status",
+        "source_record_ordinal",
+        "ingestion_batch_id",
+        "price_profile_version",
     ]
     if not set(columns).issubset(dwd_schema.names):
         raise VerificationError("Quote DWD fields are missing")
     count = _verify_quotes(
-        _rows(dwd, columns), _rows(metrics), rejected, symbol, day, source_id.decode(),
+        _rows(dwd, columns),
+        _rows(metrics),
+        rejected,
+        symbol,
+        day,
+        source_id.decode(),
         profile_version,
     )
     summary[kind] = {
@@ -373,8 +408,14 @@ def _verify_metrics_locked(
             raise VerificationError(f"{kind} metric provenance differs")
         rejected = rejected_rows(quarantine, source_id, kind)
         columns = [
-            "source_record_ordinal", "source_file_id", "symbol", "market",
-            "trade_date_standard", "event_time", "time_parse_status", "identity_status",
+            "source_record_ordinal",
+            "source_file_id",
+            "symbol",
+            "market",
+            "trade_date_standard",
+            "event_time",
+            "time_parse_status",
+            "identity_status",
         ]
         if not set(columns).issubset(dwd_schema.names):
             raise VerificationError(f"{kind} DWD fields are missing")
@@ -412,9 +453,7 @@ def _verify_metrics_locked(
     }
 
 
-def verify_metrics(
-    pipeline_root: Path, config_root: Path, symbol: str, day: str
-) -> dict[str, Any]:
+def verify_metrics(pipeline_root: Path, config_root: Path, symbol: str, day: str) -> dict[str, Any]:
     if not re.fullmatch(r"[0-9]{6}\.[A-Z]{2,8}", symbol):
         raise VerificationError("Invalid security symbol")
     root = pipeline_root.resolve()

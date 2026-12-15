@@ -111,7 +111,7 @@ def select_sample(
             ranked = sorted(
                 group,
                 key=lambda symbol: hashlib.sha256(
-                    f"{seed}\0{market}\0{size_class}\0{symbol}".encode("utf-8")
+                    f"{seed}\0{market}\0{size_class}\0{symbol}".encode()
                 ).digest(),
             )
             chosen = ranked[:per_stratum]

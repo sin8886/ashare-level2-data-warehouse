@@ -1,0 +1,135 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-12-15T07:45:39.782073+00:00",
+  "status": "RECORDED",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-5.15.153.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "logical_cpus": 16,
+    "duckdb": "2.0.1",
+    "duckdb_threads": 1,
+    "duckdb_memory_limit": "512MB"
+  },
+  "method": "Sequential HTTPX requests over loopback to a temporary Uvicorn server; timing includes local TCP, endpoint handling, DuckDB query and response serialization, but excludes external network latency and server startup. Each endpoint is warmed before measurement; OS cache is not controlled.",
+  "scope": {
+    "ads_dir": "/home/sin8886/work/ashare-level2-data-warehouse/data/day46_full_20261029_ext4/runs/7aa9a8cff6a04cfaa64589d520baafa1/ads",
+    "trade_date": "20261029",
+    "scope_label": "ALL_MANIFEST_SECURITIES",
+    "scope_interpretation": "EXPLICIT_MANIFEST_NOT_FULL_MARKET",
+    "datasets": {
+      "ads_market_overview.parquet": {
+        "rows": 2,
+        "bytes": 7540
+      },
+      "ads_market_minute_timeseries.parquet": {
+        "rows": 673,
+        "bytes": 26658
+      },
+      "ads_market_hourly_timeseries.parquet": {
+        "rows": 15,
+        "bytes": 9587
+      },
+      "ads_security_summary.parquet": {
+        "rows": 7696,
+        "bytes": 146818
+      },
+      "ads_security_timeseries.parquet": {
+        "rows": 1952496,
+        "bytes": 53614641
+      },
+      "ads_orderbook_snapshot_metrics.parquet": {
+        "rows": 28696923,
+        "bytes": 306141529
+      },
+      "ads_trade_activity_timeseries.parquet": {
+        "rows": 1667388,
+        "bytes": 52817932
+      },
+      "ads_order_flow_summary.parquet": {
+        "rows": 1853408,
+        "bytes": 44592236
+      },
+      "ads_data_quality_overview.parquet": {
+        "rows": 23088,
+        "bytes": 1634652
+      }
+    }
+  },
+  "endpoints": [
+    {
+      "name": "market_overview",
+      "path": "/api/market/overview",
+      "params": {
+        "trade_date": "20261029"
+      },
+      "status_code": 200,
+      "returned_items": 2,
+      "response_bytes": 1557,
+      "warmup_requests": 3,
+      "measured_requests": 20,
+      "latency_seconds": {
+        "min": 0.069794,
+        "p50": 0.079609,
+        "p95": 0.100164,
+        "max": 0.100402
+      }
+    },
+    {
+      "name": "market_minute_timeseries",
+      "path": "/api/market/timeseries",
+      "params": {
+        "trade_date": "20261029",
+        "resolution": "minute"
+      },
+      "status_code": 200,
+      "returned_items": 673,
+      "response_bytes": 507626,
+      "warmup_requests": 3,
+      "measured_requests": 20,
+      "latency_seconds": {
+        "min": 0.043373,
+        "p50": 0.04768,
+        "p95": 0.053452,
+        "max": 0.054911
+      }
+    },
+    {
+      "name": "security_search",
+      "path": "/api/securities/search",
+      "params": {
+        "trade_date": "20261029",
+        "q": "000001",
+        "limit": 1
+      },
+      "status_code": 200,
+      "returned_items": 1,
+      "response_bytes": 904,
+      "warmup_requests": 3,
+      "measured_requests": 20,
+      "latency_seconds": {
+        "min": 0.069676,
+        "p50": 0.070455,
+        "p95": 0.099904,
+        "max": 0.100126
+      }
+    },
+    {
+      "name": "security_detail",
+      "path": "/api/securities/000001.SZ/detail",
+      "params": {
+        "trade_date": "20261029"
+      },
+      "status_code": 200,
+      "returned_items": 1,
+      "response_bytes": 884,
+      "warmup_requests": 3,
+      "measured_requests": 20,
+      "latency_seconds": {
+        "min": 0.069731,
+        "p50": 0.075119,
+        "p95": 0.090323,
+        "max": 0.100012
+      }
+    }
+  ]
+}

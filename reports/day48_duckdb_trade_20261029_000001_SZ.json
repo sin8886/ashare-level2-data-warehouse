@@ -1,0 +1,579 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-12-15T07:42:56.775016+00:00",
+  "batch_root": "/home/sin8886/work/ashare-level2-data-warehouse/data/day46_full_20261029_ext4/attempts/000001.SZ/7aa9a8cff6a04cfaa64589d520baafa1/dwd",
+  "data_type": "tick_trade",
+  "trade_date": "20261029",
+  "symbol": "000001.SZ",
+  "environment": {
+    "duckdb": "2.0.1",
+    "python": "3.12.3",
+    "platform": "Linux-5.15.153.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "logical_cpus": 16,
+    "duckdb_threads": 1,
+    "duckdb_memory_limit": "512MB"
+  },
+  "method": "One sequential execution per query; no cold-cache control. Committed DWD and quarantine SHA-256 are checked before and after each query; scan timings exclude those checks, which may warm the OS cache. The bounded fetch wall time includes its file verification and result conversion. All DWD rows are included, including quarantined rows. The state database does not establish complete manifest or market coverage.",
+  "status": "RECORDED",
+  "scenarios": {
+    "scan": {
+      "coverage": {
+        "trade_date": "20261029",
+        "data_type": "tick_trade",
+        "symbol_filter": null,
+        "successful_files": 1,
+        "excluded_tasks": [],
+        "coverage": "SUCCESSFUL_TASKS_ONLY",
+        "note": "Scope is the Day 23 state, not a complete market manifest."
+      },
+      "filters": {
+        "symbol": null,
+        "start_inclusive": null,
+        "end_exclusive": null
+      },
+      "selected_file_count": 1,
+      "selected_file_bytes": 3149447,
+      "selected_file_rows": 149391,
+      "result_rows": 149391,
+      "elapsed_seconds": 0.02530695899622515,
+      "duckdb_elapsed_seconds": 0.023878901,
+      "duckdb_rows_scanned": 149391,
+      "duckdb_bytes_scanned": 314560,
+      "duckdb_bytes_read": 441862,
+      "duckdb_row_groups_scanned": 19,
+      "duckdb_row_groups_available": 19,
+      "explain": "╭─ Ungrouped Aggregate ────────────╮\n│ Aggregates: count_star(),        │\n│             sum(#0), sum(#1)     │\n│ ~1 row                           │\n╰─────────────────┬────────────────╯\n╭─ Projection ────┴────────────────╮\n│ Projections: length(symbol),     │\n│              \"hour\"(event_time)  │\n│ ~149,391 rows                    │\n╰─────────────────┬────────────────╯\n╭─ Read Parquet ──┴────────────────╮\n│ Function: READ_PARQUET           │\n│ Projections: symbol, event_time  │\n│ ~149,391 rows                    │\n╰──────────────────────────────────╯\n",
+      "profile": {
+        "io": {
+          "total_bytes_read": 441862,
+          "total_bytes_written": 0,
+          "total_read_operations": 21,
+          "total_read_time": 0.000147,
+          "total_write_operations": 0,
+          "total_write_time": 0.0
+        },
+        "operator": [
+          {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "name": "RESULT_COLLECTOR",
+            "timing": 5.182e-06,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+              {
+                "extra_info": {
+                  "Aggregates": [
+                    "count_star()",
+                    "sum(#0)",
+                    "sum(#1)"
+                  ],
+                  "Estimated Cardinality": "1"
+                },
+                "intermediate_rows": 1,
+                "intermediate_size_bytes": 40,
+                "name": "UNGROUPED_AGGREGATE",
+                "timing": 0.0003289440000000002,
+                "type": "UNGROUPED_AGGREGATE",
+                "children": [
+                  {
+                    "extra_info": {
+                      "Projections": [
+                        "length(symbol)",
+                        "\"hour\"(event_time)"
+                      ],
+                      "Estimated Cardinality": "149391"
+                    },
+                    "intermediate_rows": 149391,
+                    "intermediate_size_bytes": 2408944,
+                    "name": "PROJECTION",
+                    "timing": 0.0007367490000000003,
+                    "type": "PROJECTION",
+                    "children": [
+                      {
+                        "bytes_scanned": 314560,
+                        "extra_info": {
+                          "Function": "READ_PARQUET",
+                          "Projections": [
+                            "symbol",
+                            "event_time"
+                          ],
+                          "Estimated Cardinality": "149391",
+                          "Total Files Read": "1",
+                          "Filename(s)": "/home/sin8886/work/ashare-level2-data-warehouse/data/day46_full_20261029_ext4/attempts/000001.SZ/7aa9a8cff6a04cfaa64589d520baafa1/dwd/dwd/trade_date=20261029/tick_trade/000001.SZ.parquet"
+                        },
+                        "intermediate_rows": 149391,
+                        "intermediate_size_bytes": 3614944,
+                        "name": "READ_PARQUET",
+                        "row_groups_scanned": 19,
+                        "rows_scanned": 149391,
+                        "timing": 0.002733117000000002,
+                        "total_row_groups_to_scan": 19,
+                        "type": "TABLE_SCAN"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "optimizer": {
+          "aggregate_function_rewriter": 6.334e-06,
+          "aggregate_reuse": 2.381e-06,
+          "build_side_probe_side": 1.262e-06,
+          "column_lifetime": 3.107e-06,
+          "common_aggregate": 1.675e-06,
+          "common_subexpressions": 5.402e-06,
+          "common_subplan": 1.0802e-05,
+          "cte_filter_pusher": 5.68e-07,
+          "cte_inlining": 5.51e-07,
+          "deliminator": 1.239e-06,
+          "duplicate_groups": 1.864e-06,
+          "empty_result_pullup": 3.51e-07,
+          "expression_rewriter": 3.0486e-05,
+          "filter_pullup": 1.245e-06,
+          "filter_pushdown": 6.02e-06,
+          "grouping_sets": 5.89e-07,
+          "in_clause": 5.07e-07,
+          "join_elimination": 2.353e-06,
+          "join_filter_pushdown": 7.82e-07,
+          "join_order": 9.1756e-05,
+          "late_materialization": 7.38e-07,
+          "limit_pushdown": 3.93e-07,
+          "outer_join_simplification": 2.784e-06,
+          "partial_aggregate_pushdown": 1.611e-06,
+          "partitioned_execution": 4.25e-07,
+          "projection_placement": 2.994e-06,
+          "projection_pullup": 2.444e-06,
+          "redundant_order_keys": 1.03e-06,
+          "regex_range": 8.24e-07,
+          "reorder_filter": 5.77e-07,
+          "row_group_pruner": 2.82e-07,
+          "row_number_rewriter": 5.42e-07,
+          "sampling_pushdown": 3.73e-07,
+          "scalar_fn_pushdown": 1.643e-06,
+          "self_join_aggregate": 1.868e-06,
+          "statistics_propagation": 3.0416e-05,
+          "top_n": 2.91e-07,
+          "top_n_window_elimination": 3.587e-06,
+          "total_time": 0.000292282,
+          "type_pushdown": 2.503e-06,
+          "unnest_rewriter": 1.217e-06,
+          "unused_columns": 1.0705e-05,
+          "window_self_join": 8.59e-07
+        },
+        "physical_planner": {
+          "column_binding": 2.819e-06,
+          "create_plan": 1.6393e-05,
+          "resolve_types": 1.53e-07,
+          "total_time": 2.3687e-05
+        },
+        "planner": {
+          "binding_time": 0.001629525,
+          "total_time": 0.001689921
+        },
+        "query": {
+          "cpu_time": 0.0038039920000000026,
+          "sql": "SELECT COUNT(*) AS row_count, SUM(LENGTH(COALESCE(symbol, ''))) AS symbol_characters, SUM(EXTRACT(HOUR FROM event_time)) AS event_hour_sum FROM read_parquet(?, hive_partitioning=false)",
+          "total_bytes_scanned": 314560,
+          "total_intermediate_rows": 298783,
+          "total_intermediate_size_bytes": 6023928,
+          "total_row_groups_scanned": 19,
+          "total_row_groups_to_scan": 19,
+          "total_rows_scanned": 149391,
+          "total_time": 0.023878901
+        },
+        "system": {
+          "blocked_thread_time": 0.016149999999999998,
+          "peak_buffer_memory": 246684,
+          "peak_streaming_buffer_size": 40,
+          "peak_temp_dir_size": 0,
+          "total_bytes_spilled": 0,
+          "total_memory_allocated": 0
+        }
+      }
+    },
+    "symbol": {
+      "coverage": {
+        "trade_date": "20261029",
+        "data_type": "tick_trade",
+        "symbol_filter": "000001.SZ",
+        "successful_files": 1,
+        "excluded_tasks": [],
+        "coverage": "SUCCESSFUL_TASKS_ONLY",
+        "note": "Scope is the Day 23 state, not a complete market manifest."
+      },
+      "filters": {
+        "symbol": "000001.SZ",
+        "start_inclusive": null,
+        "end_exclusive": null
+      },
+      "selected_file_count": 1,
+      "selected_file_bytes": 3149447,
+      "selected_file_rows": 149391,
+      "result_rows": 149391,
+      "elapsed_seconds": 0.003973979997681454,
+      "duckdb_elapsed_seconds": 0.003634738,
+      "duckdb_rows_scanned": 149391,
+      "duckdb_bytes_scanned": 314560,
+      "duckdb_bytes_read": 441862,
+      "duckdb_row_groups_scanned": 19,
+      "duckdb_row_groups_available": 19,
+      "explain": "╭─ Ungrouped Aggregate ────────────╮\n│ Aggregates: count_star(),        │\n│             sum(#0), sum(#1)     │\n│ ~1 row                           │\n╰─────────────────┬────────────────╯\n╭─ Projection ────┴────────────────╮\n│ Projections: length(symbol),     │\n│              \"hour\"(event_time)  │\n│ ~149,391 rows                    │\n╰─────────────────┬────────────────╯\n╭─ Read Parquet ──┴────────────────╮\n│ Function: READ_PARQUET           │\n│ Projections: symbol, event_time  │\n│ ~149,391 rows                    │\n╰──────────────────────────────────╯\n",
+      "profile": {
+        "io": {
+          "total_bytes_read": 441862,
+          "total_bytes_written": 0,
+          "total_read_operations": 21,
+          "total_read_time": 6.6e-05,
+          "total_write_operations": 0,
+          "total_write_time": 0.0
+        },
+        "operator": [
+          {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "name": "RESULT_COLLECTOR",
+            "timing": 2.401e-06,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+              {
+                "extra_info": {
+                  "Aggregates": [
+                    "count_star()",
+                    "sum(#0)",
+                    "sum(#1)"
+                  ],
+                  "Estimated Cardinality": "1"
+                },
+                "intermediate_rows": 1,
+                "intermediate_size_bytes": 40,
+                "name": "UNGROUPED_AGGREGATE",
+                "timing": 0.0002512219999999999,
+                "type": "UNGROUPED_AGGREGATE",
+                "children": [
+                  {
+                    "extra_info": {
+                      "Projections": [
+                        "length(symbol)",
+                        "\"hour\"(event_time)"
+                      ],
+                      "Estimated Cardinality": "149391"
+                    },
+                    "intermediate_rows": 149391,
+                    "intermediate_size_bytes": 2408944,
+                    "name": "PROJECTION",
+                    "timing": 0.00028985500000000005,
+                    "type": "PROJECTION",
+                    "children": [
+                      {
+                        "bytes_scanned": 314560,
+                        "extra_info": {
+                          "Function": "READ_PARQUET",
+                          "Projections": [
+                            "symbol",
+                            "event_time"
+                          ],
+                          "Estimated Cardinality": "149391",
+                          "Total Files Read": "1",
+                          "Filename(s)": "/home/sin8886/work/ashare-level2-data-warehouse/data/day46_full_20261029_ext4/attempts/000001.SZ/7aa9a8cff6a04cfaa64589d520baafa1/dwd/dwd/trade_date=20261029/tick_trade/000001.SZ.parquet"
+                        },
+                        "intermediate_rows": 149391,
+                        "intermediate_size_bytes": 3614944,
+                        "name": "READ_PARQUET",
+                        "row_groups_scanned": 19,
+                        "rows_scanned": 149391,
+                        "timing": 0.0013687550000000004,
+                        "total_row_groups_to_scan": 19,
+                        "type": "TABLE_SCAN"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "optimizer": {
+          "aggregate_function_rewriter": 3.652e-06,
+          "aggregate_reuse": 1.131e-06,
+          "build_side_probe_side": 7.24e-07,
+          "column_lifetime": 1.936e-06,
+          "common_aggregate": 1.06e-06,
+          "common_subexpressions": 3.331e-06,
+          "common_subplan": 6.385e-06,
+          "cte_filter_pusher": 2.55e-07,
+          "cte_inlining": 2.61e-07,
+          "deliminator": 5.03e-07,
+          "duplicate_groups": 1.091e-06,
+          "empty_result_pullup": 2.04e-07,
+          "expression_rewriter": 2.6817e-05,
+          "filter_pullup": 5.81e-07,
+          "filter_pushdown": 1.1313e-05,
+          "grouping_sets": 4.75e-07,
+          "in_clause": 2.85e-07,
+          "join_elimination": 9.68e-07,
+          "join_filter_pushdown": 4.51e-07,
+          "join_order": 5.7134e-05,
+          "late_materialization": 4.4e-07,
+          "limit_pushdown": 2.12e-07,
+          "outer_join_simplification": 1.525e-06,
+          "partial_aggregate_pushdown": 6.55e-07,
+          "partitioned_execution": 3.06e-07,
+          "projection_placement": 1.456e-06,
+          "projection_pullup": 9.11e-07,
+          "redundant_order_keys": 4.66e-07,
+          "regex_range": 2.38e-07,
+          "reorder_filter": 3.4e-07,
+          "row_group_pruner": 2e-07,
+          "row_number_rewriter": 3.65e-07,
+          "sampling_pushdown": 2.84e-07,
+          "scalar_fn_pushdown": 1.058e-06,
+          "self_join_aggregate": 7.23e-07,
+          "statistics_propagation": 2.131e-05,
+          "top_n": 2.25e-07,
+          "top_n_window_elimination": 1.603e-06,
+          "total_time": 0.000199126,
+          "type_pushdown": 1.334e-06,
+          "unnest_rewriter": 4.26e-07,
+          "unused_columns": 8.901e-06,
+          "window_self_join": 3.19e-07
+        },
+        "physical_planner": {
+          "column_binding": 1.556e-06,
+          "create_plan": 9.858e-06,
+          "resolve_types": 1.07e-07,
+          "total_time": 1.4056e-05
+        },
+        "planner": {
+          "binding_time": 0.001019736,
+          "total_time": 0.001072615
+        },
+        "query": {
+          "cpu_time": 0.0019122330000000004,
+          "sql": "SELECT COUNT(*) AS row_count, SUM(LENGTH(COALESCE(symbol, ''))) AS symbol_characters, SUM(EXTRACT(HOUR FROM event_time)) AS event_hour_sum FROM read_parquet(?, hive_partitioning=false) WHERE symbol = ?",
+          "total_bytes_scanned": 314560,
+          "total_intermediate_rows": 298783,
+          "total_intermediate_size_bytes": 6023928,
+          "total_row_groups_scanned": 19,
+          "total_row_groups_to_scan": 19,
+          "total_rows_scanned": 149391,
+          "total_time": 0.003634738
+        },
+        "system": {
+          "blocked_thread_time": 7.099999999999999e-05,
+          "peak_buffer_memory": 242620,
+          "peak_streaming_buffer_size": 40,
+          "peak_temp_dir_size": 0,
+          "total_bytes_spilled": 0,
+          "total_memory_allocated": 0
+        }
+      }
+    },
+    "symbol_time": {
+      "coverage": {
+        "trade_date": "20261029",
+        "data_type": "tick_trade",
+        "symbol_filter": "000001.SZ",
+        "successful_files": 1,
+        "excluded_tasks": [],
+        "coverage": "SUCCESSFUL_TASKS_ONLY",
+        "note": "Scope is the Day 23 state, not a complete market manifest."
+      },
+      "filters": {
+        "symbol": "000001.SZ",
+        "start_inclusive": "09:30:00",
+        "end_exclusive": "10:00:00"
+      },
+      "selected_file_count": 1,
+      "selected_file_bytes": 3149447,
+      "selected_file_rows": 149391,
+      "result_rows": 31743,
+      "elapsed_seconds": 0.004661279992433265,
+      "duckdb_elapsed_seconds": 0.004289828,
+      "duckdb_rows_scanned": 31743,
+      "duckdb_bytes_scanned": 76903,
+      "duckdb_bytes_read": 200154,
+      "duckdb_row_groups_scanned": 5,
+      "duckdb_row_groups_available": 19,
+      "explain": "╭─ Ungrouped Aggregate ────────────────────────────────────────────────╮\n│ Aggregates: count_star(), sum(#0), sum(#1)                           │\n│ ~1 row                                                               │\n╰───────────────────────────────────┬──────────────────────────────────╯\n╭─ Projection ──────────────────────┴──────────────────────────────────╮\n│ Projections: length(symbol), \"hour\"(event_time)                      │\n│ ~29,878 rows                                                         │\n╰───────────────────────────────────┬──────────────────────────────────╯\n╭─ Read Parquet ────────────────────┴──────────────────────────────────╮\n│ Function: READ_PARQUET                                               │\n│ Projections: symbol, event_time                                      │\n│ Filters:                                                             │\n│ (event_time >= '09:30:00'::TIME) AND (event_time < '10:00:00'::TIME) │\n│ ~29,878 rows                                                         │\n╰──────────────────────────────────────────────────────────────────────╯\n",
+      "profile": {
+        "io": {
+          "total_bytes_read": 200154,
+          "total_bytes_written": 0,
+          "total_read_operations": 7,
+          "total_read_time": 2.4e-05,
+          "total_write_operations": 0,
+          "total_write_time": 0.0
+        },
+        "operator": [
+          {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "name": "RESULT_COLLECTOR",
+            "timing": 5.191e-06,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+              {
+                "extra_info": {
+                  "Aggregates": [
+                    "count_star()",
+                    "sum(#0)",
+                    "sum(#1)"
+                  ],
+                  "Estimated Cardinality": "1"
+                },
+                "intermediate_rows": 1,
+                "intermediate_size_bytes": 40,
+                "name": "UNGROUPED_AGGREGATE",
+                "timing": 5.307800000000001e-05,
+                "type": "UNGROUPED_AGGREGATE",
+                "children": [
+                  {
+                    "extra_info": {
+                      "Projections": [
+                        "length(symbol)",
+                        "\"hour\"(event_time)"
+                      ],
+                      "Estimated Cardinality": "29878"
+                    },
+                    "intermediate_rows": 31743,
+                    "intermediate_size_bytes": 512240,
+                    "name": "PROJECTION",
+                    "timing": 4.818900000000001e-05,
+                    "type": "PROJECTION",
+                    "children": [
+                      {
+                        "bytes_scanned": 76903,
+                        "extra_info": {
+                          "Function": "READ_PARQUET",
+                          "Projections": [
+                            "symbol",
+                            "event_time"
+                          ],
+                          "Filters": "((event_time >= '09:30:00'::TIME) AND (event_time < '10:00:00'::TIME))",
+                          "Estimated Cardinality": "29878",
+                          "Total Files Read": "1",
+                          "Filename(s)": "/home/sin8886/work/ashare-level2-data-warehouse/data/day46_full_20261029_ext4/attempts/000001.SZ/7aa9a8cff6a04cfaa64589d520baafa1/dwd/dwd/trade_date=20261029/tick_trade/000001.SZ.parquet"
+                        },
+                        "intermediate_rows": 31743,
+                        "intermediate_size_bytes": 768176,
+                        "name": "READ_PARQUET",
+                        "row_groups_scanned": 5,
+                        "rows_scanned": 31743,
+                        "timing": 0.002490904000000001,
+                        "total_row_groups_to_scan": 19,
+                        "type": "TABLE_SCAN"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "optimizer": {
+          "aggregate_function_rewriter": 3.73e-06,
+          "aggregate_reuse": 1.378e-06,
+          "build_side_probe_side": 6.93e-07,
+          "column_lifetime": 1.876e-06,
+          "common_aggregate": 1.097e-06,
+          "common_subexpressions": 3.333e-06,
+          "common_subplan": 6.615e-06,
+          "cte_filter_pusher": 3.59e-07,
+          "cte_inlining": 2.7e-07,
+          "deliminator": 5.06e-07,
+          "duplicate_groups": 1.01e-06,
+          "empty_result_pullup": 1.82e-07,
+          "expression_rewriter": 3.4555e-05,
+          "filter_pullup": 5.23e-07,
+          "filter_pushdown": 1.931e-05,
+          "grouping_sets": 4.34e-07,
+          "in_clause": 3.84e-07,
+          "join_elimination": 1.058e-06,
+          "join_filter_pushdown": 4e-07,
+          "join_order": 6.4485e-05,
+          "late_materialization": 4.43e-07,
+          "limit_pushdown": 2.96e-07,
+          "outer_join_simplification": 1.816e-06,
+          "partial_aggregate_pushdown": 6.78e-07,
+          "partitioned_execution": 2.31e-07,
+          "projection_placement": 1.502e-06,
+          "projection_pullup": 1.222e-06,
+          "redundant_order_keys": 3.15e-07,
+          "regex_range": 4.15e-07,
+          "reorder_filter": 3.73e-07,
+          "row_group_pruner": 1.84e-07,
+          "row_number_rewriter": 3.6e-07,
+          "sampling_pushdown": 2.04e-07,
+          "scalar_fn_pushdown": 1.003e-06,
+          "self_join_aggregate": 6.33e-07,
+          "statistics_propagation": 2.4972e-05,
+          "top_n": 2.72e-07,
+          "top_n_window_elimination": 1.477e-06,
+          "total_time": 0.00023081,
+          "type_pushdown": 1.35e-06,
+          "unnest_rewriter": 7.13e-07,
+          "unused_columns": 1.1966e-05,
+          "window_self_join": 4.34e-07
+        },
+        "physical_planner": {
+          "column_binding": 1.561e-06,
+          "create_plan": 9.683e-06,
+          "resolve_types": 1.06e-07,
+          "total_time": 1.4392e-05
+        },
+        "planner": {
+          "binding_time": 0.001043697,
+          "total_time": 0.001077675
+        },
+        "query": {
+          "cpu_time": 0.0025973620000000006,
+          "sql": "SELECT COUNT(*) AS row_count, SUM(LENGTH(COALESCE(symbol, ''))) AS symbol_characters, SUM(EXTRACT(HOUR FROM event_time)) AS event_hour_sum FROM read_parquet(?, hive_partitioning=false) WHERE symbol = ? AND event_time >= ? AND event_time < ?",
+          "total_bytes_scanned": 76903,
+          "total_intermediate_rows": 63487,
+          "total_intermediate_size_bytes": 1280456,
+          "total_row_groups_scanned": 5,
+          "total_row_groups_to_scan": 19,
+          "total_rows_scanned": 31743,
+          "total_time": 0.004289828
+        },
+        "system": {
+          "blocked_thread_time": 0.0,
+          "peak_buffer_memory": 152460,
+          "peak_streaming_buffer_size": 40,
+          "peak_temp_dir_size": 0,
+          "total_bytes_spilled": 0,
+          "total_memory_allocated": 0
+        }
+      }
+    },
+    "bounded_fetch": {
+      "elapsed_seconds": 0.015904608997516334,
+      "result_rows": 1000,
+      "limit": 1000,
+      "truncated": true,
+      "columns": [
+        "symbol",
+        "event_time",
+        "source_file_id",
+        "source_file_path",
+        "source_record_ordinal",
+        "source_row_number",
+        "ingestion_batch_id"
+      ],
+      "coverage": {
+        "trade_date": "20261029",
+        "data_type": "tick_trade",
+        "symbol_filter": "000001.SZ",
+        "successful_files": 1,
+        "excluded_tasks": [],
+        "coverage": "SUCCESSFUL_TASKS_ONLY",
+        "note": "Scope is the Day 23 state, not a complete market manifest."
+      }
+    }
+  }
+}

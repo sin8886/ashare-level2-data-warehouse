@@ -172,6 +172,7 @@ def test_run_batch_rejects_output_inside_raw_root(tmp_path, monkeypatch):
         runtime_config=tmp_path / "runtime.yaml",
         mapping=tmp_path / "mapping.yaml",
         schema_version="1.0.0",
+        trade_date=None,
         batch_id="test-batch",
         manifest=manifest,
         data_root=data_root,
@@ -207,6 +208,7 @@ def test_run_batch_continues_after_loader_failure(tmp_path, monkeypatch, capsys)
         runtime_config=tmp_path / "runtime.yaml",
         mapping=tmp_path / "mapping.yaml",
         schema_version="1.0.0",
+        trade_date=None,
         batch_id="test-batch",
         manifest=manifest,
         data_root=data_root,
@@ -225,3 +227,32 @@ def test_run_batch_continues_after_loader_failure(tmp_path, monkeypatch, capsys)
     assert '"failed_files": 1' in captured.out
     assert '"total_rows": 7' in captured.out
     assert '"peak_rss_mib": 123.45' in captured.out
+
+
+def test_run_batch_passes_trade_date_override_to_schema_loader(monkeypatch, capsys):
+    observed = {}
+
+    def reject_schema_load(mapping_path, *, schema_version, trade_date):
+        observed["trade_date"] = trade_date
+        raise run_ods.SchemaError("stop after capturing override")
+
+    monkeypatch.setattr(run_ods, "load_runtime_config", lambda _: object())
+    monkeypatch.setattr(run_ods, "load_ods_schema", reject_schema_load)
+    args = run_ods.build_parser().parse_args(
+        [
+            "--data-root",
+            "raw",
+            "--output-root",
+            "ods",
+            "--batch-id",
+            "test",
+            "--limit-securities",
+            "1",
+            "--trade-date",
+            "20261029",
+        ]
+    )
+
+    assert run_ods.run_batch(args) == 1
+    assert observed == {"trade_date": "20261029"}
+    assert "stop after capturing override" in capsys.readouterr().err

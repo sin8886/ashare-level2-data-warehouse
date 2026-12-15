@@ -115,9 +115,12 @@ class DuckDBClient:
             self._connection = duckdb.connect(
                 ":memory:", config={"threads": "1", "memory_limit": "512MB"}
             )
-        except (sqlite3.Error, duckdb.Error, OSError, QueryError):
+        except QueryError:
             self.close()
             raise
+        except (sqlite3.Error, duckdb.Error, OSError) as exc:
+            self.close()
+            raise QueryError(f"Cannot initialize DuckDB client: {exc}") from exc
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -235,9 +238,7 @@ class DuckDBClient:
             raise QueryError("A single security symbol is required")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise QueryError("limit must be an integer between 1 and 1000")
-        if after_ordinal is not None and (
-            type(after_ordinal) is not int or after_ordinal < 0
-        ):
+        if after_ordinal is not None and (type(after_ordinal) is not int or after_ordinal < 0):
             raise QueryError("after_ordinal must be a non-negative integer")
         if (
             not isinstance(columns, tuple)
@@ -257,8 +258,10 @@ class DuckDBClient:
         projection = ", ".join('"' + name.replace('"', '""') + '"' for name in projection_columns)
         sql, params = self._sql_parts(files, symbol, start, end)
         if after_ordinal is not None:
-            sql += " AND source_record_ordinal > ?" if " WHERE " in sql else (
-                " WHERE source_record_ordinal > ?"
+            sql += (
+                " AND source_record_ordinal > ?"
+                if " WHERE " in sql
+                else (" WHERE source_record_ordinal > ?")
             )
             params.append(after_ordinal)
         relation = self._conn().sql(

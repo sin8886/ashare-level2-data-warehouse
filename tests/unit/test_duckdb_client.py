@@ -124,12 +124,22 @@ def test_fetch_preserves_raw_prices_and_half_open_time_bounds(batch):
 def test_fetch_cursor_preserves_source_order_and_scope(batch):
     with DuckDBClient(batch) as client:
         first = client.fetch_events(
-            "tick_trade", "20261030", "000001.SZ", columns=("trade_price_raw",),
-            start=time(9, 30), end=time(10), limit=1,
+            "tick_trade",
+            "20261030",
+            "000001.SZ",
+            columns=("trade_price_raw",),
+            start=time(9, 30),
+            end=time(10),
+            limit=1,
         )
         second = client.fetch_events(
-            "tick_trade", "20261030", "000001.SZ", columns=("trade_price_raw",),
-            start=time(9, 30), end=time(10), limit=1,
+            "tick_trade",
+            "20261030",
+            "000001.SZ",
+            columns=("trade_price_raw",),
+            start=time(9, 30),
+            end=time(10),
+            limit=1,
             after_ordinal=first.column("source_record_ordinal")[0].as_py(),
         )
         with pytest.raises(QueryError, match="after_ordinal"):
@@ -230,6 +240,26 @@ def test_lock_and_client_lifecycle(batch):
             client.__enter__()
     with pytest.raises(QueryError, match="context manager"):
         client.profile_scan("tick_trade", "20261030")
+
+
+def test_connection_failure_releases_lock_and_client_can_retry(batch, monkeypatch):
+    import duckdb
+
+    client = DuckDBClient(batch)
+
+    def fail_connect(*args, **kwargs):
+        raise duckdb.IOException("simulated connection failure")
+
+    with monkeypatch.context() as patcher:
+        patcher.setattr(duckdb, "connect", fail_connect)
+        with pytest.raises(QueryError, match="simulated connection failure"):
+            with client:
+                pass
+
+    assert client._lock is None
+    assert client._connection is None
+    with client:
+        assert client.profile_scan("tick_trade", "20261030")["result_rows"] == 8
 
 
 def test_benchmark_cli_records_plan_metrics_and_does_not_overwrite(batch, tmp_path):
