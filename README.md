@@ -17,17 +17,46 @@
 应用。项目的数据处理范围由 Manifest 明确限定；一次全 Manifest 成功不代表权威的
 全市场覆盖，具体已验证范围和限制见下文及 [Day 50 项目复盘](docs/day50_retrospective.md)。
 
-## 数据流程
+## 数据流程与系统架构
 
-```text
-原始 CSV
-  -> Manifest / 行数基线
-  -> ODS（原始字段与来源血缘）
-  -> DWD（标准化数据 + 隔离数据）
-  -> DWS（行情、成交、委托、市场指标）
-  -> ADS（应用数据集）
-  -> FastAPI / 可选前端
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
+```mermaid
+flowchart TD
+    subgraph Inputs["输入与审计"]
+        CSV["Level-2 原始 CSV"]
+        Manifest["Manifest 与行数基线"]
+    end
+    subgraph Warehouse["离线数仓"]
+        ODS[("ODS 原始数据")]
+        DWD["DWD 标准化与质量检查"]
+        Quarantine[("隔离数据")]
+        DWS["DWS 主题指标"]
+        ADS[("ADS 应用数据集")]
+    end
+    subgraph Serving["查询服务"]
+        API["FastAPI 只读 API"]
+        Query["DuckDB 查询层"]
+    end
+    subgraph Frontend["展示层"]
+        UI["React 与 TypeScript"]
+    end
+
+    CSV -->|"清单和来源审计"| Manifest
+    Manifest -->|"按范围接入"| ODS
+    ODS -->|"标准化和校验"| DWD
+    DWD -->|"有效数据"| DWS
+    DWD -->|"不合规记录"| Quarantine
+    DWS -->|"发布应用数据"| ADS
+    UI -->|"HTTP 请求"| API
+    API -->|"有界查询"| Query
+    Query -->|"读取分析数据"| ADS
+    Query -.->|"配置范围内的事件读取"| DWD
+    Query -.->|"读取隔离记录"| Quarantine
 ```
+
+原始文件按 Manifest 限定范围处理；ODS 保留原始字段和来源血缘，DWD 负责标准化与
+质量隔离，DWS/ADS 提供分析和应用数据。API 与前端用于只读查询。更详细的技术栈和
+组件关系见[架构图说明](.github/modernize/assessment/engines/facts/architecture-diagram.md)。
 
 本仓库不包含全市场原始数据或运行产物。Manifest 只说明一次运行选择的文件范围，
 不证明其覆盖整个市场。
@@ -125,14 +154,39 @@ export ASHARE_API_ADS_DIR="$OUTPUT/runs/<RUN_ID>/ads"
   --host 127.0.0.1 --port 8000
 ```
 
+如需在前端日期选择器中提供多个交易日，使用 `ASHARE_API_DAYS_JSON` 为每个交易日
+单独配置 ADS 目录，并填写实际的绝对路径：
+
+```bash
+export ASHARE_API_DAYS_JSON='{
+  "20261029": {
+    "ads_dir": "/absolute/path/to/day29/runs/<RUN_ID>/ads",
+    "run_root": "/absolute/path/to/day29"
+  },
+  "20261030": {
+    "ads_dir": "/absolute/path/to/day30/runs/<RUN_ID>/ads",
+    "parallel_root": "/absolute/path/to/day30",
+    "legacy_root": "/absolute/path/to/day30-legacy"
+  }
+}'
+```
+
+配置键是 `YYYYMMDD`，并且必须与对应 ADS 的 `summary.json` 日期一致。`run_root` 用于
+`run_day31.py` 产物的逐笔事件查询；并行流水线产物使用 `parallel_root`。每个日期最多
+配置一种事件根目录。事件查询需要来源运行目录和校验文件；不配置事件根目录时，该日期
+的 ADS 概览仍可用，但逐笔事件接口不可用。若并行请求包含 `legacy_symbols`，还需为该日期
+配置对应的 `legacy_root`。多日期模式不能与单日期的 `ASHARE_API_ADS_DIR`、
+`ASHARE_API_RUN_ROOT` 或 `ASHARE_API_PARALLEL_ROOT` 同时配置。单日期变量仍向后兼容。
+
 另开终端检查健康状态并访问接口文档：
 
 ```bash
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-交互式 API 文档位于 `http://127.0.0.1:8000/docs`。逐笔事件接口还需要配置对应的
-`ASHARE_API_PARALLEL_ROOT`；旧批次数据可能还需要 `ASHARE_API_LEGACY_ROOT`。接口包括
+交互式 API 文档位于 `http://127.0.0.1:8000/docs`。单日期逐笔事件接口还需要配置对应的
+`ASHARE_API_RUN_ROOT` 或 `ASHARE_API_PARALLEL_ROOT`；旧批次数据可能还需要配置
+`ASHARE_API_LEGACY_ROOT`。接口包括
 市场与质量概览、市场时间序列、证券代码搜索、证券详情、证券指标和逐笔事件查询。日期参数使用
 `YYYYMMDD`；逐笔请求须指定证券、日期和起止时间，时间区间左闭右开，使用来源序号游标
 分页，每页最多 999 行。逐笔响应保留原始值并包含隔离行，价格单位或事件意义未验证时
@@ -163,11 +217,20 @@ Day 47 的故障注入覆盖损坏/缺失文件、schema 漂移、中断恢复�
 详见 [故障恢复验证](docs/day47_fault_recovery.md)。API 与 DWD 查询的性能命令及
 测量口径见 [性能验证报告](docs/day48_performance.md)。
 
+多日期 API 的定向回归为 `15 passed`；已使用 20261029、20261030 的现有 ADS 输出
+验证日期列表、市场概览及逐笔路由。未执行数据转换或全市场重跑。
+
 ## 发布与复盘状态
 
 Day 49 的新环境安装和单证券核心流程已验证。Day 50 的回归结果、已知限制及
-发布标签状态见 [Day 50 项目复盘](docs/day50_retrospective.md)。当前没有生成
-`v1.0` 标签；前端构建尚未验证，发布检查仍未全部通过。
+当时的发布检查状态见 [Day 50 项目复盘](docs/day50_retrospective.md)。之后已在
+Node.js 22.24.0、npm 10.9.9 环境运行 `npm ci` 和 `npm run build`，构建通过；
+`npm audit` 未报告漏洞。多日期 API 也已完成定向测试和现有样本冒烟验证。
+
+计划内核心功能可视为完成并可进入冻结/发布评审，但这不代表全市场生产级验证完成：
+`ALL_MANIFEST_SECURITIES` 仅指指定 Manifest 范围，价格单位仍有未验证项，且当前尚未
+创建 `v1.0` 标签。最近的 20261030 并行全量运行记录了 1,123 条隔离行和 1,123 项
+审计违规；20261029 运行记录为 1,121 条，均仍需后续处理。
 
 ## 数据语义与重要限制
 
@@ -178,8 +241,8 @@ Day 49 的新环境安装和单证券核心流程已验证。Day 50 的回归结
 - `10000`、`2748800` 等特殊价格保持未解释状态；数量单位不能借用价格单位。
 - 缺失值或未验证指标不以零填充。隔离行、未分桶行和未知事件状态需按各主题文档理解。
 - `ALL_MANIFEST_SECURITIES` 表示完成了指定 Manifest 范围，不等于权威的全市场覆盖。
-- 最近一次 20261029 全量处理报告包含 1,121 条隔离行和 1,121 项审计违规；运行状态
-  成功并不代表这些数据质量问题已解决。
+- 20261030 并行全量运行报告包含 1,123 条隔离行和 1,123 项审计违规；运行状态成功
+  并不代表这些数据质量问题已解决。
 
 ## 数据字典与设计文档
 
