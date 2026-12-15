@@ -17,17 +17,46 @@
 应用。项目的数据处理范围由 Manifest 明确限定；一次全 Manifest 成功不代表权威的
 全市场覆盖，具体已验证范围和限制见下文及 [Day 50 项目复盘](docs/day50_retrospective.md)。
 
-## 数据流程
+## 数据流程与系统架构
 
-```text
-原始 CSV
-  -> Manifest / 行数基线
-  -> ODS（原始字段与来源血缘）
-  -> DWD（标准化数据 + 隔离数据）
-  -> DWS（行情、成交、委托、市场指标）
-  -> ADS（应用数据集）
-  -> FastAPI / 可选前端
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
+```mermaid
+flowchart TD
+    subgraph Inputs["输入与审计"]
+        CSV["Level-2 原始 CSV"]
+        Manifest["Manifest 与行数基线"]
+    end
+    subgraph Warehouse["离线数仓"]
+        ODS[("ODS 原始数据")]
+        DWD["DWD 标准化与质量检查"]
+        Quarantine[("隔离数据")]
+        DWS["DWS 主题指标"]
+        ADS[("ADS 应用数据集")]
+    end
+    subgraph Serving["查询服务"]
+        API["FastAPI 只读 API"]
+        Query["DuckDB 查询层"]
+    end
+    subgraph Frontend["展示层"]
+        UI["React 与 TypeScript"]
+    end
+
+    CSV -->|"清单和来源审计"| Manifest
+    Manifest -->|"按范围接入"| ODS
+    ODS -->|"标准化和校验"| DWD
+    DWD -->|"有效数据"| DWS
+    DWD -->|"不合规记录"| Quarantine
+    DWS -->|"发布应用数据"| ADS
+    UI -->|"HTTP 请求"| API
+    API -->|"有界查询"| Query
+    Query -->|"读取分析数据"| ADS
+    Query -.->|"配置范围内的事件读取"| DWD
+    Query -.->|"读取隔离记录"| Quarantine
 ```
+
+原始文件按 Manifest 限定范围处理；ODS 保留原始字段和来源血缘，DWD 负责标准化与
+质量隔离，DWS/ADS 提供分析和应用数据。API 与前端用于只读查询。更详细的技术栈和
+组件关系见[架构图说明](.github/modernize/assessment/engines/facts/architecture-diagram.md)。
 
 本仓库不包含全市场原始数据或运行产物。Manifest 只说明一次运行选择的文件范围，
 不证明其覆盖整个市场。
